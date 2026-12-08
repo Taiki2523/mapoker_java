@@ -2,8 +2,6 @@
 shared: test -s .specify/memory/constitution.md && ! grep -Eq '\[(PROJECT_NAME|PRINCIPLE_[0-9]+_[A-Z_]+)\]' .specify/memory/constitution.md
 shared: for skill in constitution specify plan tasks implement; do test -s ".agents/skills/speckit-$skill/SKILL.md" || exit 1; done
 shared: grep -Fq 'harness/verify.sh' AGENTS.md && grep -Fq 'harness/verify.sh' README.md
-
-
 test "$(git rev-parse --show-toplevel)" = "$(pwd -P)"
 git diff --check
 git diff --cached --check
@@ -15,3 +13,5 @@ shared: for skill in constitution specify plan tasks implement; do test -s ".cla
 shared: test -s .claude/skills/grilling/SKILL.md
 shared: grep -Fxq '@AGENTS.md' CLAUDE.md
 cd mapoker-backend && ./mvnw -B -q test
+cd mapoker-frontend && npm ci --no-audit --no-fund && npm run lint
+cd mapoker-frontend && npm test

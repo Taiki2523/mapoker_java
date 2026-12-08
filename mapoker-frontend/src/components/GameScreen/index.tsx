@@ -42,6 +42,10 @@ type Props = {
   onSendAction: (type: string, amount: number) => void
   doStraddle: boolean
   onToggleStraddle: (v: boolean) => void
+  turnSoundEnabled?: boolean
+  turnSoundVolume?: number
+  onToggleTurnSound?: () => void
+  onChangeTurnSoundVolume?: (v: number) => void
   table?: Table | null
   onOfflineWin?: (win: boolean) => void
 }
@@ -57,6 +61,7 @@ export function GameScreen({
   winnerNames, payoutLines, displayName,
   onCopyInvite, onOpenMyPage, onLeaveRoom,
   onSendAction, doStraddle, onToggleStraddle,
+  turnSoundEnabled, turnSoundVolume, onToggleTurnSound, onChangeTurnSoundVolume,
   table, onOfflineWin,
 }: Props) {
   const [stackMode, setStackMode] = useState<'chips' | 'bb'>(() => {
@@ -117,6 +122,10 @@ export function GameScreen({
         inviteCopied={inviteCopied}
         stackMode={stackMode}
         onToggleStackMode={toggleStackMode}
+        turnSoundEnabled={turnSoundEnabled}
+        turnSoundVolume={turnSoundVolume}
+        onToggleTurnSound={onToggleTurnSound}
+        onChangeTurnSoundVolume={onChangeTurnSoundVolume}
         onCopyInvite={onCopyInvite}
         onOpenMyPage={onOpenMyPage}
         onOpenActionLog={() => setLogOpen(true)}
