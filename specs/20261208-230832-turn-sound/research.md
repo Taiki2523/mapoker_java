@@ -16,7 +16,7 @@
 - **注意**: 自分 → 自分の連続（別ハンドへの移行）は、間に `isMyTurn=false` または `status !== in_progress` を挟むので検出できる。挟まないケース（相手全員フォールドで即次ストリート等）はそもそも手番が変わっておらず、鳴らさなくてよい（spec Edge Cases）。
 
 ## R4: テスト方針
-- **Decision**: 判定を `shouldPlayTurnSound(prevActive, active, initialized)` の純関数にし、Vitest で表形式のケースを網羅する。`playTurnSound` は `AudioContext` をスタブして「suspended では呼ばれない」「例外を投げない」を確認する。
+- **Decision**: 判定を `shouldPlayTurnSound({initialized, prevActive, active, enabled})` と `isTurnSoundActive({isMyTurn, status, isSpectator})` の純関数にし、Vitest で表形式のケースを網羅する。`playTurnSound` は `AudioContext` をスタブして「suspended では呼ばれない」「例外を投げない」を確認する。
 - **Rationale**: ブラウザの音声出力そのものは自動検証できないため、副作用のない部分に検証を集める。実音は quickstart の手動確認。
 
 ## R5: 設定の保存
