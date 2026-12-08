@@ -1,6 +1,6 @@
 # 手番通知サウンド
 
-**ステータス**: `planned`
+**ステータス**: `in-progress`
 
 ## 概要
 
@@ -21,4 +21,5 @@
 
 - `isMyTurn` が false → true に変化したタイミングで `Audio.play()` を呼ぶ（App.tsx の useEffect）
 - ブラウザはユーザー操作なしのオートプレイを制限するため、初回はユーザーが一度クリックした後に有効化
-- 音源ファイルを `mapoker-frontend/public/sounds/` に配置（短い効果音 wav/mp3）
+- 音源ファイルは置かず、Web Audio API（`mapoker-frontend/src/turnSound.ts`）で短い 2 音を合成する（ファイル調達・ライセンス・読み込み失敗を避けるため。決定の経緯は `specs/20261208-230832-turn-sound/plan.md`）
+- 手番判定は既存の `isMyTurn`（`current_player` と自席の比較）を再利用する。設定は `localStorage` の `mapoker_turn_sound` に保存する

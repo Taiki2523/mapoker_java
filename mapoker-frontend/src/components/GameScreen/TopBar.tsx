@@ -12,6 +12,10 @@ type Props = {
   inviteCopied: boolean
   stackMode: 'chips' | 'bb'
   onToggleStackMode: () => void
+  turnSoundEnabled?: boolean
+  turnSoundVolume?: number
+  onToggleTurnSound?: () => void
+  onChangeTurnSoundVolume?: (v: number) => void
   onCopyInvite: () => void
   onOpenMyPage: () => void
   onOpenActionLog: () => void
@@ -22,6 +26,7 @@ export function TopBar({
   game, mySeatIndex, canAct, displayName,
   error, autoRefresh, setAutoRefresh,
   inviteCopied, stackMode, onToggleStackMode,
+  turnSoundEnabled, turnSoundVolume, onToggleTurnSound, onChangeTurnSoundVolume,
   onCopyInvite, onOpenMyPage, onOpenActionLog,
   inviteCode,
 }: Props) {
@@ -84,6 +89,30 @@ export function TopBar({
         >
           {stackMode === 'chips' ? 'BB' : '¥'}
         </button>
+        {onToggleTurnSound && (
+          <>
+            <button
+              className="icon-btn"
+              onClick={onToggleTurnSound}
+              aria-pressed={turnSoundEnabled ?? false}
+              data-label={turnSoundEnabled ? t('turnSoundOn') : t('turnSoundOff')}
+            >
+              {turnSoundEnabled ? '🔔' : '🔕'}
+            </button>
+            {turnSoundEnabled && onChangeTurnSoundVolume && (
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={turnSoundVolume ?? 0.5}
+                aria-label={t('turnSoundVolume')}
+                onChange={(e) => onChangeTurnSoundVolume(Number(e.target.value))}
+                style={{ width: '4.5rem' }}
+              />
+            )}
+          </>
+        )}
         <label className="topbar-auto-label">
           <input
             type="checkbox"

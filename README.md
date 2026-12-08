@@ -71,3 +71,8 @@ npm run dev
 - `.env.local` と `.env.example` は `.gitignore` に記載済み
 - 秘密情報は環境変数で注入（コードに直書きしない）
 - 詳細は [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md) を参照
+
+
+## 開発環境
+
+Claude Code で `/ai-template-setup`（Codex では `$ai-template-setup`）を呼ぶと再設定できます。検証は `./harness/verify.sh` で実行します。
