@@ -65,10 +65,14 @@ public class TableMembershipService {
             String name = normalizeMemberName(requestedName);
             List<TableMemberRecord> members = new ArrayList<>(store.getOrInitMembers(table.id()));
 
+            if (buyIn > 0 && (buyIn < table.minBuyIn() || buyIn > table.maxBuyIn())) {
+                throw new IllegalArgumentException("buy-in out of range");
+            }
+
             TableMemberRecord existing = members.stream()
                     .filter(member -> publicId != null
                             ? publicId.equals(member.publicId())
-                            : member.name().equals(name))
+                            : member.publicId() == null && member.name().equals(name))
                     .findFirst()
                     .orElse(null);
 
@@ -78,7 +82,8 @@ public class TableMembershipService {
                 boolean handActive = (state.getStatus() == GameStatus.IN_PROGRESS && state.getPot() > 0)
                         || state.getStatus() == GameStatus.SHOWDOWN;
 
-                if (currentStack > 0 && !handActive) {
+                // 資金移動は明示的な再バイイン（buyIn > 0）のときだけ行う。再 join は冪等にする。
+                if (buyIn > 0 && currentStack > 0 && !handActive) {
                     cashOutSeatStackIfPossible(
                             existing.publicId() != null ? existing.publicId() : name,
                             table.gameId(), existing.seatIndex());
@@ -87,13 +92,8 @@ public class TableMembershipService {
 
                 if (currentStack == 0 && buyIn > 0) {
                     WalletService walletService = walletServiceProvider.getIfAvailable();
-                    if (walletService != null) {
-                        if (buyIn < table.minBuyIn() || buyIn > table.maxBuyIn()) {
-                            throw new IllegalArgumentException("buy-in out of range");
-                        }
-                        if (publicId != null) {
-                            walletService.rebuy(publicId, table.id(), buyIn);
-                        }
+                    if (walletService != null && publicId != null) {
+                        walletService.rebuy(publicId, table.id(), buyIn);
                     }
                     gameLifecycle.setSeatStack(table.gameId(), existing.seatIndex(), buyIn);
                     gameLifecycle.setSittingOut(table.gameId(), existing.seatIndex(), false);
@@ -121,9 +121,6 @@ public class TableMembershipService {
 
             WalletService walletService = walletServiceProvider.getIfAvailable();
             if (walletService != null && buyIn > 0 && publicId != null) {
-                if (buyIn < table.minBuyIn() || buyIn > table.maxBuyIn()) {
-                    throw new IllegalArgumentException("buy-in out of range");
-                }
                 walletService.buyIn(publicId, table.id(), buyIn);
             }
 
@@ -298,20 +295,21 @@ public class TableMembershipService {
         return available.get(rng.nextInt(available.size()));
     }
 
+    /**
+     * 未認証（publicId なし）の呼び出し元向けの席特定。認証済みメンバーの席は対象外にする。
+     * 席番号があれば席で絞り、名前も指定されていれば両方の一致を求める。
+     */
     private TableMemberRecord findMember(List<TableMemberRecord> members, String name, Integer seatIndex) {
-        if (name != null && !name.isBlank()) {
-            return members.stream()
-                    .filter(m -> m.name().equals(name))
-                    .findFirst()
-                    .orElse(null);
+        boolean hasName = name != null && !name.isBlank();
+        if (seatIndex == null && !hasName) {
+            return null;
         }
-        if (seatIndex != null) {
-            return members.stream()
-                    .filter(m -> m.seatIndex() == seatIndex)
-                    .findFirst()
-                    .orElse(null);
-        }
-        return null;
+        return members.stream()
+                .filter(m -> m.publicId() == null)
+                .filter(m -> seatIndex == null || m.seatIndex() == seatIndex)
+                .filter(m -> !hasName || m.name().equals(name))
+                .findFirst()
+                .orElse(null);
     }
 
     /** 着席結果。 */
