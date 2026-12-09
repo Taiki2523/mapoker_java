@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   TURN_SOUND_KEY,
   isTurnSoundActive,
+  isTurnSoundReady,
   loadTurnSoundSettings,
   playTurnSound,
   saveTurnSoundSettings,
@@ -38,6 +39,16 @@ describe('isTurnSoundActive', () => {
     expect(isTurnSoundActive({ ...base, status: 'showdown' })).toBe(false)
     expect(isTurnSoundActive({ ...base, status: 'finished' })).toBe(false)
     expect(isTurnSoundActive({ ...base, status: undefined })).toBe(false)
+  })
+})
+
+describe('isTurnSoundReady', () => {
+  it('game と自席が両方確定したときだけ true', () => {
+    expect(isTurnSoundReady({ hasGame: true, mySeat: 0 })).toBe(true)
+  })
+  it('自席が未確定、または game がなければ false', () => {
+    expect(isTurnSoundReady({ hasGame: true, mySeat: null })).toBe(false)
+    expect(isTurnSoundReady({ hasGame: false, mySeat: 2 })).toBe(false)
   })
 })
 

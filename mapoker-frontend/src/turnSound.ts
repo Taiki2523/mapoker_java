@@ -21,6 +21,11 @@ export function shouldPlayTurnSound(args: {
   return args.initialized && args.enabled && !args.prevActive && args.active
 }
 
+/** 最初の観測を「記録のみ」にできる状態か。game と自席の両方が確定するまで待つ */
+export function isTurnSoundReady(args: { hasGame: boolean; mySeat: number | null }): boolean {
+  return args.hasGame && args.mySeat !== null
+}
+
 export function clampVolume(v: number): number {
   return Math.min(1, Math.max(0, v))
 }

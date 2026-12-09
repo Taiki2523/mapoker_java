@@ -99,3 +99,8 @@ description: "手番通知サウンドのタスク一覧"
 
 - **MVP**: Phase 1〜3（US1）。`localStorage` を手で有効にした状態で手番通知が動作する。US1 単独ではマージせず、本番に出す最小単位は US2 まで（初回無効・切替が必須）
 - 各 Checkpoint で `npm run lint` と `npm test` を実行する
+
+## Phase 7: Convergence
+
+- [X] T024 `mapoker-frontend/src/turnSound.ts` に純関数 `isTurnSoundReady({ hasGame, mySeat })`（`hasGame && mySeat !== null`）を追加し、`mapoker-frontend/src/turnSound.test.ts` で `mySeat` 未確定・`game` なしでは false、両方あれば true になることを検証する per plan: R4 純関数でテスト (partial)
+- [X] T025 `mapoker-frontend/src/App.tsx` の `useTurnSound` の `ready` を `isTurnSoundReady({ hasGame: game !== null, mySeat })` に変更し、`mySeat` が `game` より遅れて確定しても、読み込み直後に鳴らないようにする per spec Edge Cases・US1/AC2 (partial)
