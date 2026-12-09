@@ -1,5 +1,7 @@
 package com.mapoker.application;
 
+import com.mapoker.application.auth.User;
+import com.mapoker.application.auth.UserService;
 import com.mapoker.application.game.GameActionService;
 import com.mapoker.application.game.GameLifecycleService;
 import com.mapoker.application.game.GameReadService;
@@ -16,22 +18,40 @@ import com.mapoker.domain.game.OddChipRule;
 import com.mapoker.infrastructure.config.GameProperties;
 import com.mapoker.infrastructure.config.WalletProperties;
 import com.mapoker.infrastructure.messaging.GameEventPublisher;
+import com.mapoker.infrastructure.messaging.WebSocketEventListener;
 import com.mapoker.infrastructure.persistence.InMemoryGameRepository;
 import com.mapoker.infrastructure.persistence.InMemoryHandHistoryRepository;
 import com.mapoker.infrastructure.persistence.InMemoryUserTableHistoryRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.messaging.simp.stomp.StompCommand;
+import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
+import org.springframework.messaging.support.MessageBuilder;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.messaging.SessionDisconnectEvent;
+import org.springframework.web.socket.messaging.SessionSubscribeEvent;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.ScheduledFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -51,6 +71,8 @@ class TableServiceTest {
     @Mock ObjectProvider<GameEventPublisher> publisherProvider;
     @Mock ObjectProvider<TableMembershipService> membershipProvider;
     @Mock ObjectProvider<TableQueryService> queryProvider;
+    @Mock ObjectProvider<UserService> userProvider;
+    @Mock UserService userService;
 
     private TableStore store;
     private TableQueryService queryService;
@@ -291,6 +313,54 @@ class TableServiceTest {
         var members = membershipService.leave(table.id(), "alice", null);
         var alice = members.stream().filter(m -> m.name().equals("alice")).findFirst().orElseThrow();
         assertThat(alice.pendingLeave()).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void disconnectLeavesAuthenticatedSeatAfterGracePeriod(boolean handActive) {
+        var table = lifecycleService.createRingTable(defaultInput()).table();
+        String publicId = "public-alice";
+        membershipService.join(table.id(), "alice", 1000);
+        membershipService.join(table.id(), "alice", 1000, "alice", null, publicId);
+        if (handActive) {
+            lifecycleService.startHand(table.id(), 10);
+        }
+        var membersBeforeDisconnect = queryService.getMembers(table.id());
+        var guest = membersBeforeDisconnect.stream().filter(member -> member.publicId() == null)
+                .findFirst().orElseThrow();
+
+        when(membershipProvider.getIfAvailable()).thenReturn(membershipService);
+        when(userProvider.getIfAvailable()).thenReturn(userService);
+        when(userService.getByPublicId(publicId)).thenReturn(new User(1, publicId, "alice", "0001", null, null));
+        var listener = new WebSocketEventListener(membershipProvider, userProvider);
+        var scheduler = mock(ThreadPoolTaskScheduler.class);
+        doReturn(mock(ScheduledFuture.class)).when(scheduler).schedule(any(Runnable.class), any(Instant.class));
+        ReflectionTestUtils.setField(listener, "scheduler", scheduler);
+
+        String sessionId = "session-1";
+        var subscribe = StompHeaderAccessor.create(StompCommand.SUBSCRIBE);
+        subscribe.setSessionId(sessionId);
+        subscribe.setDestination("/topic/tables/" + table.id() + "/game");
+        listener.handleSubscribe(new SessionSubscribeEvent(this,
+                MessageBuilder.createMessage(new byte[0], subscribe.getMessageHeaders()), () -> publicId));
+        var disconnect = StompHeaderAccessor.create(StompCommand.DISCONNECT);
+        disconnect.setSessionId(sessionId);
+        listener.handleDisconnect(new SessionDisconnectEvent(this,
+                MessageBuilder.createMessage(new byte[0], disconnect.getMessageHeaders()), sessionId, CloseStatus.NORMAL));
+
+        var leaveTask = ArgumentCaptor.forClass(Runnable.class);
+        verify(scheduler).schedule(leaveTask.capture(), any(Instant.class));
+        assertThat(queryService.getMembers(table.id())).isEqualTo(membersBeforeDisconnect);
+        leaveTask.getValue().run();
+
+        var membersAfterGracePeriod = queryService.getMembers(table.id());
+        if (handActive) {
+            assertThat(membersAfterGracePeriod).hasSize(2).contains(guest);
+            assertThat(membersAfterGracePeriod).filteredOn(member -> publicId.equals(member.publicId()))
+                    .singleElement().satisfies(member -> assertThat(member.pendingLeave()).isTrue());
+        } else {
+            assertThat(membersAfterGracePeriod).containsExactly(guest);
+        }
     }
 
     // -----------------------------------------------------------------------
