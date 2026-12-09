@@ -95,7 +95,11 @@ public class RoomController {
                                  @AuthenticationPrincipal UserDetails principal) {
         String name = resolveName(principal, body);
         String publicId = principal != null ? principal.getUsername() : null;
-        return new MembersResponse(mapMembers(tableMembershipService.leave(id, name, null, publicId)));
+        return new MembersResponse(mapMembers(tableMembershipService.leave(id, name, seatIndexOf(body), publicId)));
+    }
+
+    private static Integer seatIndexOf(TableMembershipRequest body) {
+        return body != null ? body.seatIndex() : null;
     }
 
     /**

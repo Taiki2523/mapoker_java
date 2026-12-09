@@ -143,7 +143,7 @@ public class TableController {
                                  @AuthenticationPrincipal UserDetails principal) {
         String name = resolveName(principal, body);
         String publicId = principal != null ? principal.getUsername() : null;
-        return new MembersResponse(toMembers(tableMembershipService.leave(id, name, null, publicId)));
+        return new MembersResponse(toMembers(tableMembershipService.leave(id, name, seatIndexOf(body), publicId)));
     }
 
     /** [displayName, avatarUrl] を返す。未認証時または解決失敗時は [name, null]。 */
@@ -155,6 +155,10 @@ public class TableController {
             } catch (Exception ignored) {}
         }
         return new String[]{ name, null, null };
+    }
+
+    private static Integer seatIndexOf(TableMembershipRequest body) {
+        return body != null ? body.seatIndex() : null;
     }
 
     private String resolveName(UserDetails principal, TableMembershipRequest body) {

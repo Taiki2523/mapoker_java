@@ -42,12 +42,12 @@ Trivy 0.76.1を以下のイメージdigestで実行した。
 
 ## Springに残る2件の評価
 
-生のスキャン結果には2件とも残す。`.trivyignore.yaml`は特定バージョンのJARパスに限定し、2026-11-24までの期限を設定したCI判定用の例外である。
+生のスキャン結果には2件とも残す。`.trivyignore.yaml`は特定バージョンのJARパスに限定し、2027-03-31までの期限（2026-12-09にリポジトリ所有者が承認し更新）を設定したCI判定用の例外である。
 
 - [CVE-2026-47884](https://spring.io/security/cve-2026-47884/): XsltViewと暗黙のview名による画面描画が前提。本アプリはJSON REST APIで、該当のView設定・描画処理を使用しない。
 - [CVE-2026-47890](https://spring.io/security/cve-2026-47890/): SSEでview fragmentを描画することが前提。本アプリはSTOMP WebSocketを使い、SSE/view fragmentを使用しない。
 
-上記の機能を追加する場合、期限前でも例外を再評価する。公式情報上、6.2系の修正版はEnterprise Support、OSS修正版は7.0.9以降である。Spring Boot 4への移行は別途互換性検証を伴うため、今回のパッチ更新には含めない。
+上記の機能を追加する場合、期限前でも例外を再評価する。公式情報上、6.2系の修正版はEnterprise Support、OSS修正版は7.0.9以降である。Spring Boot 4への移行は別途互換性検証を伴うため、別PRで対応する。
 
 ## 検証
 

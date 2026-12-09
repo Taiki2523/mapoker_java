@@ -1,7 +1,7 @@
 package com.mapoker.infrastructure.messaging;
 
-import com.mapoker.application.table.TableMembershipService;
 import com.mapoker.application.auth.UserService;
+import com.mapoker.application.table.TableMembershipService;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.event.EventListener;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
@@ -26,8 +26,9 @@ public class WebSocketEventListener {
 
     private static final long DISCONNECT_GRACE_MS = 30_000;
 
-    /** sessionId → [tableId, username] */
-    private final Map<String, String[]> sessionToTable = new ConcurrentHashMap<>();
+    private record TableSubscription(String tableId, String username, String publicId) {}
+
+    private final Map<String, TableSubscription> sessionToTable = new ConcurrentHashMap<>();
     /** sessionId → pending leave task */
     private final Map<String, ScheduledFuture<?>> pendingLeaves = new ConcurrentHashMap<>();
 
@@ -76,7 +77,7 @@ public class WebSocketEventListener {
             return;
         }
 
-        sessionToTable.put(sessionId, new String[]{ tableId, username });
+        sessionToTable.put(sessionId, new TableSubscription(tableId, username, principalName));
 
         // 再接続: 保留中の退席をキャンセル
         ScheduledFuture<?> pending = pendingLeaves.remove(sessionId);
@@ -92,11 +93,8 @@ public class WebSocketEventListener {
         String sessionId = accessor.getSessionId();
         if (sessionId == null) return;
 
-        String[] info = sessionToTable.get(sessionId);
-        if (info == null) return;
-
-        String tableId = info[0];
-        String username = info[1];
+        TableSubscription subscription = sessionToTable.get(sessionId);
+        if (subscription == null) return;
 
         ScheduledFuture<?> task = scheduler.schedule(() -> {
             sessionToTable.remove(sessionId);
@@ -104,7 +102,7 @@ public class WebSocketEventListener {
             TableMembershipService tableService = tableServiceProvider.getIfAvailable();
             if (tableService == null) return;
             try {
-                tableService.leave(tableId, username, null);
+                tableService.leave(subscription.tableId(), subscription.username(), null, subscription.publicId());
             } catch (Exception ignored) {}
         }, Instant.now().plusMillis(DISCONNECT_GRACE_MS));
 
