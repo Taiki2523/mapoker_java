@@ -31,7 +31,7 @@ cd mapoker-backend
 1. 移行前（A のコミット）のコードで DB を初期化し、ゲーム状態と履歴を書く。
 2. 同じ DB に対して移行後のコードを起動し、Flyway 履歴（checksum エラーなし）と読み書きを確認する。
 3. 移行後に書いたデータを、A のコミットのコードで再読み込みする（ロールバックの確認）。
-4. 完了条件: 比較元を明示して `V*.sql` に差分がないこと。`git diff <T005 で記録した A のコミット SHA>..HEAD -- mapoker-backend/src/main/resources/db/migration`（および `origin/develop..HEAD` でも）が空である。Postgres 系のテストが**スキップされていない**（Surefire のレポートで skipped=0。Docker が使えない場合は未実施として報告する）。
+4. 完了条件: 比較元を明示して `V*.sql` に差分がないこと。検証中（T015）は `git diff <T005 で記録した A のコミット SHA> -- mapoker-backend/src/main/resources/db/migration`（作業ツリーとの比較で未コミットを含む）と `git status --short -- mapoker-backend/src/main/resources/db/migration`（未追跡ファイル）が空であること。最終確認（T026）は `git diff <A の SHA>..HEAD -- ...`（および `origin/develop..HEAD`）が空であること。Postgres 系のテストが**スキップされていない**（Surefire のレポートで skipped=0。Docker が使えない場合は未実施として報告する）。
 
 ## 4. 本番相当の起動
 
