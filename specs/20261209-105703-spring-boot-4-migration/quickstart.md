@@ -1,0 +1,49 @@
+# Quickstart: 移行の検証手順
+
+前提: JDK 21、`mapoker-backend/` で `./mvnw` が使える。統合テストと `postgresql` プロファイルは Docker が必要（ユニットテストは不要）。
+
+## 1. 依存の確認
+
+```bash
+cd mapoker-backend
+./mvnw -B dependency:tree | grep -E "spring-(webmvc|security-web|core):|tomcat-embed-core|jackson-(databind|core):|tools.jackson|guava|postgresql|flyway-core"
+```
+
+期待: `spring-webmvc` が 7.0.9 以上（4.1.3 なら 7.0.11）、`tools.jackson` 系が 3.1.x、`guava` が 33.7.2-jre 以上、`tomcat-embed-core` が 11.0.x。旧版 `spring-webmvc:6.2.x` が残っていないこと。
+
+## 2. 品質ゲート
+
+```bash
+./harness/verify.sh                      # リポジトリ直下。必須チェックが全て成功
+cd mapoker-backend
+./mvnw spotless:check
+./mvnw verify                            # 単体＋統合。JaCoCo 85% 以上
+```
+
+期待: すべて成功。特性化テスト（contracts/compatibility.md）が**無改変**で成功。
+
+## 3. 既存データと Flyway
+
+統合テスト（Testcontainers）で、既存の `V*.sql` を適用済みの DB に、Jackson 2 が書いた固定の JSON を入れて読み出す。期待: checksum エラーなし、読み出しが成功し、書き出しが同一表記。
+
+## 4. 本番相当の起動
+
+```bash
+docker compose build backend    # 実際のサービス名は docker-compose.yaml で確認
+# postgresql / production プロファイルで起動し、次を確認
+curl -fsS http://127.0.0.1:<port>/actuator/health
+curl -fsS -c cookies.txt http://127.0.0.1:<port>/v1/auth/csrf | jq .
+```
+
+期待: health が UP、CSRF トークンが取得できる。
+
+## 5. セキュリティ検査（例外なし）
+
+1. `.trivyignore.yaml` から CVE-2026-47884 と CVE-2026-47890 を削除する。
+2. CI の Security ワークフロー（container-scan (backend)）を実行する（PR で自動実行）。
+3. 期待: 成功。Spring Web MVC の指摘なし。別の指摘が出たら内容を記録して分類する。
+
+## 6. 文書
+
+- `docs/designs/SECURITY.md` が現状（例外なし、検査結果、版）と一致している。
+- 憲章と `要件定義書.md` の技術記述が 4.x になっている。
