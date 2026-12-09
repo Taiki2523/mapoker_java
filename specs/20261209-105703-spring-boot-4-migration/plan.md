@@ -6,11 +6,11 @@
 
 ## Summary
 
-Spring Boot 3.5.16 を **4.1 系の実施時点の最新パッチ（2026-12-09 時点は 4.1.3）**（Spring Framework 7.0.11、Spring Security 7.1.3、Jackson 3.1.8、Tomcat 11.0.27）へ更新し、`.trivyignore.yaml` の Spring Web MVC 向け例外 2 件を不要にする。外部から見える振る舞い（HTTP 13 本、STOMP、認証・CSRF・CORS、DB の JSON 列）は変えない。
+Spring Boot 3.5.16 を **4.1 系の実施時点の最新パッチ（2026-12-09 時点は 4.1.3。以降の `4.1.3` と各版の数値は、この時点の参考値）**（Spring Framework 7.0.11、Spring Security 7.1.3、Jackson 3.1.8、Tomcat 11.0.27）へ更新し、`.trivyignore.yaml` の Spring Web MVC 向け例外 2 件を不要にする。外部から見える振る舞い（HTTP の全ルート、STOMP、認証・CSRF・CORS、DB の JSON 列）は変えない。
 
 進め方の核は次の 2 点。
 
-1. **移行前に特性化テストを足す**: 現行（3.5.16）で成功する、シリアライズ表記と主要な契約のテストを先に追加してコミットする。移行後は、このテストを**変更せずに**通すことを同一性の証拠とする（FR-011、FR-012、SC-005）。
+1. **移行前に特性化テストを足す**: 現行（3.5.16）で成功する、シリアライズ表記と主要な契約のテストを先に追加してコミットする。移行後は、このテストを**アサーションを変えずに**通すことを同一性の証拠とする（FR-011、FR-012、SC-005）。
 2. **Jackson 3 へ完全移行する**: 互換用の `spring-boot-jackson2` は使わない。DB の既存 JSON（Jackson 2 が書いたもの）を Jackson 3 で読める固定データのテストを加える（FR-008、SC-006）。
 
 詳細な判断は [research.md](research.md)。
@@ -95,7 +95,7 @@ CLAUDE.md、README.md、docs/designs/DECISIONS.md   # 「Spring Boot 3.x」の�
 | 憲章の改定 | 技術制約を 4.x に改定（Claude） | B の前に完了 |
 | B. 基盤の更新 | 親を 4.1 系最新パッチに、starter を改名。固定の整理。Security 7・Tomcat 11 の設定調整 | 依存解決の成功、Framework 7.0.9 以降。Boot 4 は Jackson 2 を含まないため、**コンパイルの成功は要求しない**。コンパイルエラーが Jackson 型に起因するものだけであることを記録 |
 | C. Jackson 3 | `ObjectMapper`/`JsonProcessingException`/`TypeReference` を `tools.jackson` 系へ。注釈は維持 | `test-compile` の成功と、A のテストの**アサーションが無改変**で全件成功 |
-| D. 検査と文書 | `.trivyignore.yaml` から 2 件削除、SECURITY.md 更新、憲章改定、要件定義書更新 | container-scan が例外なしで成功 |
+| D. 検査と文書 | `.trivyignore.yaml` から 2 件削除、SECURITY.md 更新、要件定義書更新（憲章の改定は B の前に完了済み） | container-scan が例外なしで成功 |
 | E. 最終確認 | `./harness/verify.sh`、`./mvnw verify`、コンテナ起動（postgresql/production）、別セッションのレビュー | quickstart.md の全項目 |
 
 ## Complexity Tracking
