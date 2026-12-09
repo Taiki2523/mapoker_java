@@ -6,8 +6,8 @@
 
 | 対象 | 移行前 | 移行後 | 判断 |
 |---|---|---|---|
-| spring-boot-starter-parent | 3.5.16 | 4.1.3（実施時点の 4.1 系最新パッチ。Framework 7.0.9 以降を実測で確認） | 更新 |
-| `jackson-bom.version` | 2.21.8 | 固定なし | 削除 |
+| spring-boot-starter-parent | 3.5.16 | 4.1 系の実施時点の最新パッチ（2026-12-09 時点は 4.1.3）。Framework 7.0.9 以降を実測で確認 | 更新 |
+| `jackson-bom.version` | 2.21.8 | 固定なし | 削除（採用版の BOM で再確認） |
 | `tomcat.version` | 10.1.61 | 固定なし | 削除 |
 | `postgresql.version` | 42.7.14 | 固定なし | 削除（BOM 同一） |
 | `log4j2.version` | 2.25.5 | 固定なし | 削除（BOM 同一） |
@@ -30,11 +30,12 @@ DB の列定義は変えない。読み書きするライブラリが Jackson 2 
 
 | 列 | 内容（Java 型） | 同一性の条件 |
 |---|---|---|
-| `games.deck`、`games.community` | `List<Card>`（`"Ah"` 形式の文字列表記を想定） | 既存の文字列を読める。書き出しも同一表記 |
+| `games.deck`、`games.community` | `List<Card>`（`Card.toCode()` の表記。例 `"AS"`、`"TH"`） | 既存の文字列を読める。書き出しも同一表記。**固定データは 3.5.16 が実際に書き出した値**を使う |
 | `games.acted` | `boolean[]` | 同上 |
 | `players.hole` | `Card[]` | 同上 |
 | `games.last_showdown` | `ShowdownResult` | 項目名と値の表記が同一 |
 | `games.showdown_declarations` | `Map<String, Boolean>` | 同上 |
-| 履歴系テーブルの JSON | 履歴レコード | 同上 |
+| `hand_history.players`、`hand_history.winners`（V5、JSONB） | ハンド履歴の参加者・勝者 | 同上 |
+| `user_table_sessions.flags`（V4、JSONB） | 利用者のテーブルセッションのフラグ | 同上 |
 
 ※列名・型の正本は `docs/designs/db_schema.md` と `src/main/resources/db/migration`。上表は読み出し側のコードから拾った一覧で、実施時にコードとマイグレーションで確定する。

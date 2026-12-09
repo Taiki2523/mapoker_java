@@ -26,6 +26,13 @@ cd mapoker-backend
 
 統合テスト（Testcontainers）で、既存の `V*.sql` を適用済みの DB に、Jackson 2 が書いた固定の JSON を入れて読み出す。期待: checksum エラーなし、読み出しが成功し、書き出しが同一表記。
 
+### 3b. 版をまたぐ同一 DB の検証（FR-008、SC-006）
+
+1. 移行前（A のコミット）のコードで DB を初期化し、ゲーム状態と履歴を書く。
+2. 同じ DB に対して移行後のコードを起動し、Flyway 履歴（checksum エラーなし）と読み書きを確認する。
+3. 移行後に書いたデータを、A のコミットのコードで再読み込みする（ロールバックの確認）。
+4. 完了条件: `git diff` で `V*.sql` に差分がない。Postgres 系のテストが**スキップされていない**（Surefire のレポートで skipped=0。Docker が使えない場合は未実施として報告する）。
+
 ## 4. 本番相当の起動
 
 ```bash
@@ -41,7 +48,7 @@ curl -fsS -c cookies.txt http://127.0.0.1:<port>/v1/auth/csrf | jq .
 
 1. `.trivyignore.yaml` から CVE-2026-47884 と CVE-2026-47890 を削除する。
 2. CI の Security ワークフロー（container-scan (backend)）を実行する（PR で自動実行）。
-3. 期待: 成功。Spring Web MVC の指摘なし。別の指摘が出たら内容を記録して分類する。
+3. 期待: 成功。CI の失敗判定は High 以上に限られるため、**全 Severity のレポート（`security-backend`）**を取得し、CVE-2026-47884、CVE-2026-47890、および過去に解消済みの指摘（SECURITY.md の記録）が ID で出ていないことを照合する。ビルド済み実行イメージ内の `spring-webmvc` の実際の版も記録する。別の指摘が出たら内容を記録して分類する。
 
 ## 6. 文書
 

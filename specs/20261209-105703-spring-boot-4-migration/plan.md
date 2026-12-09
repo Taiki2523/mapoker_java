@@ -1,12 +1,12 @@
 # Implementation Plan: Spring Boot 4 系への移行
 
-**Branch**: `claude/hopeful-cannon-gl2awu`（規約上は `chore/spring-boot-4` 相当） | **Date**: 2026-12-09 | **Spec**: [spec.md](spec.md)
+**Branch**: `claude/hopeful-cannon-gl2awu`（実行環境が指定する作業ブランチ。憲章の `type/topic` からの例外。PR の件名は `chore(deps): ...` とする） | **Date**: 2026-12-09 | **Spec**: [spec.md](spec.md)
 
 **Input**: Feature specification from `specs/20261209-105703-spring-boot-4-migration/spec.md`
 
 ## Summary
 
-Spring Boot 3.5.16 を **4.1.3**（Spring Framework 7.0.11、Spring Security 7.1.3、Jackson 3.1.8、Tomcat 11.0.27）へ更新し、`.trivyignore.yaml` の Spring Web MVC 向け例外 2 件を不要にする。外部から見える振る舞い（HTTP 13 本、STOMP、認証・CSRF・CORS、DB の JSON 列）は変えない。
+Spring Boot 3.5.16 を **4.1 系の実施時点の最新パッチ（2026-12-09 時点は 4.1.3）**（Spring Framework 7.0.11、Spring Security 7.1.3、Jackson 3.1.8、Tomcat 11.0.27）へ更新し、`.trivyignore.yaml` の Spring Web MVC 向け例外 2 件を不要にする。外部から見える振る舞い（HTTP 13 本、STOMP、認証・CSRF・CORS、DB の JSON 列）は変えない。
 
 進め方の核は次の 2 点。
 
@@ -42,13 +42,13 @@ Spring Boot 3.5.16 を **4.1.3**（Spring Framework 7.0.11、Spring Security 7.1
 | 原則 | 判定 | 根拠 |
 |---|---|---|
 | I. ロジックはバックエンドのみ | 適合 | フロント変更なし。API 契約不変 |
-| II. ドメイン層はフレームワーク非依存 | 適合（要注意） | `domain` は Jackson の**注釈**（`@JsonCreator`）だけを import している。注釈パッケージは Jackson 3 でも `com.fasterxml.jackson.annotation` のため、変更不要。**新たな Spring/Jackson 3 の import を domain に入れない** |
+| II. ドメイン層はフレームワーク非依存 | **既存の逸脱あり（本 Feature の範囲外）** | `domain` は既に Jackson の注釈（`@JsonCreator`、`@JsonValue`）を import しており、憲章の「Java 標準ライブラリのみ」から逸脱している。注釈パッケージは Jackson 3 でも `com.fasterxml.jackson.annotation` のため、本 Feature では変更不要。**本 Feature で悪化させない**（Jackson 注釈以外の import を増やさないことを検査テストで担保）。注釈を境界層へ移す是正は、API の表記を変えうる別件として、別 Issue で扱う |
 | III. テストで守る | 適合 | 特性化テストを先に追加。JaCoCo 85% 維持 |
 | IV. マイグレーションは追記のみ | 適合（要検証） | `V*.sql` は編集しない。Flyway 11→12 の major 更新で checksum 不一致が出ないことを検証する。出ても `repair` は使わない |
 | V. 機密情報をコミットしない | 適合 | 設定値の追加なし |
-| 技術制約「Spring Boot 3.x」 | **不適合（改定で解消）** | 本 Feature で 4.x になるため、憲章を `/speckit-constitution` で 1.1.0 に改定する（タスク化）。理由は本計画 |
+| 技術制約「Spring Boot 3.x」 | **不適合（改定で解消）** | 本 Feature で 4.x になるため、憲章を `/speckit-constitution` で 1.1.0 に改定する。**フェーズ B の前に完了する**（tasks.md T019）。理由は本計画 |
 
-ゲート判定: 不適合は技術制約の文言のみで、改定が解消手段。違反は正当化済みのため進行可。
+ゲート判定: 不適合は技術制約の文言のみで、憲章の改定をフェーズ B の前に行うことで解消する。原則 II の既存の逸脱は本 Feature の範囲外として記録し、悪化させない。
 
 ## Project Structure
 
@@ -91,9 +91,10 @@ CLAUDE.md、README.md、docs/designs/DECISIONS.md   # 「Spring Boot 3.x」の�
 
 | フェーズ | 内容 | 検証 |
 |---|---|---|
-| A. 基準の固定 | 3.5.16 で特性化テストを追加（JSON 表記、DB の既存 JSON 読み出し、CSRF、STOMP、エラー形式）。ベースラインの `./mvnw verify` 結果を記録 | 現行で全成功。カバレッジ 85% 以上 |
-| B. 基盤の更新 | 親を 4.1.3 に、starter を改名。固定の整理。コンパイル・設定の修正 | `./mvnw test` が通る |
-| C. Jackson 3 | `ObjectMapper`/`JsonProcessingException`/`TypeReference` を `tools.jackson` 系へ。注釈は維持 | A のテストが無改変で成功 |
+| A. 基準の固定 | 3.5.16 で特性化テストを追加（全 HTTP ルート、JSON 表記、DB の既存 JSON 読み出し、CSRF、STOMP、エラー形式、Google ID トークン検証の境界、domain の import 検査）。ベースラインの `./mvnw verify` 結果を記録 | 現行で全成功。カバレッジ 85% 以上。DB テストがスキップされていない |
+| 憲章の改定 | 技術制約を 4.x に改定（Claude） | B の前に完了 |
+| B. 基盤の更新 | 親を 4.1 系最新パッチに、starter を改名。固定の整理。Security 7・Tomcat 11 の設定調整 | 依存解決の成功、Framework 7.0.9 以降。Boot 4 は Jackson 2 を含まないため、**コンパイルの成功は要求しない**。コンパイルエラーが Jackson 型に起因するものだけであることを記録 |
+| C. Jackson 3 | `ObjectMapper`/`JsonProcessingException`/`TypeReference` を `tools.jackson` 系へ。注釈は維持 | `test-compile` の成功と、A のテストの**アサーションが無改変**で全件成功 |
 | D. 検査と文書 | `.trivyignore.yaml` から 2 件削除、SECURITY.md 更新、憲章改定、要件定義書更新 | container-scan が例外なしで成功 |
 | E. 最終確認 | `./harness/verify.sh`、`./mvnw verify`、コンテナ起動（postgresql/production）、別セッションのレビュー | quickstart.md の全項目 |
 
@@ -101,5 +102,6 @@ CLAUDE.md、README.md、docs/designs/DECISIONS.md   # 「Spring Boot 3.x」の�
 
 | 追加する複雑さ | 理由 | 却下した単純な案 |
 |---|---|---|
+| domain の import 検査テスト | 原則 II の既存の逸脱を悪化させないため | 検査せず運用で気を付ける |
 | 移行前に特性化テストを追加 | 「挙動が同一」を客観的に示すため。Jackson 3 の既定値差を機械的に検出する | 既存テストのみで判断する（既存は表記の同一性を直接検査していない見込み） |
 | Jackson 2 互換ブリッジ（`spring-boot-jackson2`）を使わない | 非推奨の一時措置で、将来の Boot で消える。移行を二度手間にしない | ブリッジで暫定対応する |
