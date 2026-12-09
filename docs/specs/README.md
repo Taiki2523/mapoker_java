@@ -8,6 +8,7 @@
 
 | 文書 | 扱う範囲 |
 |---|---|
+| [table-membership.md](table-membership.md) | テーブルとルームの参加、再バイイン、退席 |
 
 ## 書き方
 
