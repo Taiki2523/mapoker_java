@@ -23,6 +23,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -121,6 +122,49 @@ class MembershipConsistencyTest {
 
         assertThat(stackOf(seat)).isEqualTo(500);
         verify(wallet, never()).cashOut(anyString(), anyString(), anyInt());
+    }
+
+    @Test
+    void rejoinWithPositiveBuyInKeepsPositiveStackAndDoesNotMoveFunds() {
+        int seat = service.join(tableId, "alice", 500, "alice#0001", null, "pid-1").assignedSeatIndex();
+
+        var result = service.join(tableId, "alice", 700, "alice#0001", null, "pid-1");
+
+        assertThat(result.assignedSeatIndex()).isEqualTo(seat);
+        assertThat(stackOf(seat)).isEqualTo(500);
+        verify(wallet).buyIn("pid-1", tableId, 500);
+        verifyNoMoreInteractions(wallet);
+    }
+
+    @Test
+    void rejoinDuringHandKeepsStackAndCancelsPendingLeave() {
+        int seat = service.join(tableId, "alice", 500, "alice#0001", null, "pid-1").assignedSeatIndex();
+        service.join(tableId, "bob", 500);
+        gameLifecycle.startHand(store.tables.get(tableId).gameId(), 10);
+        int stack = stackOf(seat);
+        assertThat(stack).isPositive();
+        assertThat(service.leave(tableId, "alice", null, "pid-1"))
+                .anyMatch(member -> member.seatIndex() == seat && member.pendingLeave());
+
+        var result = service.join(tableId, "alice", 700, "alice#0001", null, "pid-1");
+
+        assertThat(result.assignedSeatIndex()).isEqualTo(seat);
+        assertThat(result.members()).anyMatch(member -> member.seatIndex() == seat && !member.pendingLeave());
+        assertThat(stackOf(seat)).isEqualTo(stack);
+        verify(wallet).buyIn("pid-1", tableId, 500);
+        verifyNoMoreInteractions(wallet);
+    }
+
+    @Test
+    void rejoinWithPositiveBuyInRefillsEmptyStack() {
+        int seat = service.join(tableId, "alice", 0, "alice#0001", null, "pid-1").assignedSeatIndex();
+
+        var result = service.join(tableId, "alice", 700, "alice#0001", null, "pid-1");
+
+        assertThat(result.assignedSeatIndex()).isEqualTo(seat);
+        assertThat(stackOf(seat)).isEqualTo(700);
+        verify(wallet).rebuy("pid-1", tableId, 700);
+        verifyNoMoreInteractions(wallet);
     }
 
     @Test
