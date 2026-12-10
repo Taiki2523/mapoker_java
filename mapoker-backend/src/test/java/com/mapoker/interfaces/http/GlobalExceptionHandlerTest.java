@@ -153,8 +153,10 @@ class GlobalExceptionHandlerTest {
     void handleGeneralReturnsInternalError() {
         var response = handler.handleGeneral(new RuntimeException("unexpected"));
 
-        assertThat(response.error().code()).isEqualTo("internal_error");
+        assertThat(response.getStatusCode().value()).isEqualTo(500);
+
+        assertThat(response.getBody().error().code()).isEqualTo("internal_error");
         // 内部詳細は返さず汎用メッセージのみ
-        assertThat(response.error().message()).isEqualTo("サーバーエラーが発生しました");
+        assertThat(response.getBody().error().message()).isEqualTo("サーバーエラーが発生しました");
     }
 }
