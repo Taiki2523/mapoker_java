@@ -187,6 +187,11 @@ class HttpCompatibilityTest extends CompatibilityTestSupport.Mvc {
                         """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.players[1].hole[0]").value("KC"));
+        // amount 省略時は 0（オートコール）として扱う（移行前の挙動）
+        mvc.perform(json(post("/v1/games/game/actions"), """
+                        {"player_index":1,"action":{"type":"call"}}
+                        """))
+                .andExpect(status().isOk());
         mvc.perform(get("/v1/games/game/actions").with(user(PUBLIC_ID)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.actions[0].seq").value(1))
