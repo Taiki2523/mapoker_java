@@ -11,12 +11,11 @@
 - **Alternatives**: 初回に無音を再生して解除する手法は iOS で不安定。
 
 ## R3: 「手番が変わった」の検出
-- **Decision**: `isMyTurn`（既存）と `game.status === 'in_progress'`、`!isSpectator` から `active = isMyTurn && inProgress && !spectator` を作り、`prev=false → now=true` の立ち上がりで鳴らす。初回観測は記録のみ。
-- **Rationale**: ポーリング・WebSocket のどちらの更新でも同じ `game` state を通るため、一箇所の `useEffect` で済む。同じ手番中の再取得では `prev` が true のまま変わらず重複しない（SC-002）。
-- **注意**: 自分 → 自分の連続（別ハンドへの移行）は、間に `isMyTurn=false` または `status !== in_progress` を挟むので検出できる。挟まないケース（相手全員フォールドで即次ストリート等）はそもそも手番が変わっておらず、鳴らさなくてよい（spec Edge Cases）。
+- **Decision**: `isMyTurn`（既存）と `game.status === 'in_progress'`、`!isSpectator` から `active = isMyTurn && inProgress && !spectator` を作り、通知対象に変わるか、対象が続く間に未観測の `game.street` を観測した時に 1 回鳴らす。初回観測は記録のみ。
+- **Rationale**: ポーリング・WebSocket のどちらの更新でも同じ `game` state を通るため、一箇所の `useEffect` で済む。通知対象が続く間に観測したストリートを記録するため、古い GET の結果が後から届いても観測済みの値で重複しない（SC-002）。
 
 ## R4: テスト方針
-- **Decision**: 判定を `shouldPlayTurnSound({initialized, prevActive, active, enabled})` と `isTurnSoundActive({isMyTurn, status, isSpectator})` の純関数にし、Vitest で表形式のケースを網羅する。`playTurnSound` は `AudioContext` をスタブして「suspended では呼ばれない」「例外を投げない」を確認する。
+- **Decision**: 判定を `observeTurnSound` と `isTurnSoundActive({isMyTurn, status, isSpectator})` の純関数にし、Vitest でストリートの往復や記録の破棄を検証する。`playTurnSound` は `AudioContext` をスタブして「suspended では呼ばれない」「例外を投げない」を確認する。
 - **Rationale**: ブラウザの音声出力そのものは自動検証できないため、副作用のない部分に検証を集める。実音は quickstart の手動確認。
 
 ## R5: 設定の保存

@@ -29,6 +29,7 @@ import { useTableSession } from './hooks/useTableSession'
 import { useTurnSound } from './hooks/useTurnSound'
 import {
   clampVolume,
+  isTurnSoundReady,
   loadTurnSoundSettings,
   playTurnSound,
   saveTurnSoundSettings,
@@ -177,9 +178,10 @@ function App() {
   useTurnSound({
     isMyTurn,
     status: game?.status,
+    street: game?.street,
     isSpectator,
     enabled: turnSound.enabled,
-    ready: game !== null,
+    ready: isTurnSoundReady({ hasGame: game !== null, mySeat }),
     onPlay: () => playTurnSound(turnSound.volume),
   })
 

@@ -84,7 +84,8 @@ description: "手番通知サウンドのタスク一覧"
 - [X] T019a `.github/workflows/ci.yml` の `frontend-lint` ジョブの lint の後に `npm test` のステップを追加する。ジョブ名や他のジョブは変更しない
 - [X] T020 `cd mapoker-frontend && npm run lint && npm test && npm run build` を実行し、すべて終了 0 を確認する
 - [X] T021 リポジトリルートで `./harness/verify.sh` を実行し、全チェックの終了 0 を確認する
-- [ ] T022 quickstart.md の手動確認（ブラウザ 2 つ）を実施し、結果を報告する。手番移行から音が鳴るまでが 1 秒以内に感じられること（SC-001）も観察する。実施できない項目は理由とともに未検証として報告する
+- [X] T022 quickstart.md の手動確認（ブラウザ 2 つ）を実施し、結果を報告する。手番移行から音が鳴るまでが 1 秒以内に感じられること（SC-001）も観察する。実施できない項目は理由とともに未検証として報告する
+  - 2026-12-10 結果: 利用者が確認し、確認観点に問題なし。同じプレイヤーがストリートの最後と次の最初に続けて行動する場合は鳴らない（spec.md の Edge Cases どおり）
 - [X] T023 `docs/features/turn-sound.md` のステータスを実装状況に合わせて更新し、音源を同梱せず Web Audio で合成する決定（plan.md 決定事項 1）を追記する
 
 ---
@@ -99,3 +100,16 @@ description: "手番通知サウンドのタスク一覧"
 
 - **MVP**: Phase 1〜3（US1）。`localStorage` を手で有効にした状態で手番通知が動作する。US1 単独ではマージせず、本番に出す最小単位は US2 まで（初回無効・切替が必須）
 - 各 Checkpoint で `npm run lint` と `npm test` を実行する
+
+## Phase 7: Convergence
+
+- [X] T024 `mapoker-frontend/src/turnSound.ts` に純関数 `isTurnSoundReady({ hasGame, mySeat })`（`hasGame && mySeat !== null`）を追加し、`mapoker-frontend/src/turnSound.test.ts` で `mySeat` 未確定・`game` なしでは false、両方あれば true になることを検証する per plan: R4 純関数でテスト (partial)
+- [X] T025 `mapoker-frontend/src/App.tsx` の `useTurnSound` の `ready` を `isTurnSoundReady({ hasGame: game !== null, mySeat })` に変更し、`mySeat` が `game` より遅れて確定しても、読み込み直後に鳴らないようにする per spec Edge Cases・US1/AC2 (partial)
+
+## Phase 8: ストリート移行時の通知
+
+T003〜T005 は当初の実装を記録したもので、現在の判定は T026 を参照する。
+
+- [X] T026 API の `game.street` を使い、自分の手番のままストリートが進んだ時も 1 回通知する。通知対象が続く間の観測済みストリートを記録し、古い GET による往復で重複再生しないことを単体テストで検証する。関連文書を更新する。
+- [X] T027 quickstart.md に沿って、オンライン・オフラインテーブルでストリート移行と再取得時の通知音を手動確認する。
+  - 2026-12-10 結果: 利用者が 4 点（ストリート移行で自分の手番が続く時、相手の行動で手番が移ると同時にストリートが進む時、同一ストリートの再読み込み、オフラインテーブル）を確認し、問題なし

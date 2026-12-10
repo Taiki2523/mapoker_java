@@ -1,9 +1,12 @@
 import { useEffect, useRef } from 'react'
-import { isTurnSoundActive, shouldPlayTurnSound } from '../turnSound'
+import { isTurnSoundActive, observeTurnSound } from '../turnSound'
+
+import type { TurnSoundObservation } from '../turnSound'
 
 type Args = {
   isMyTurn: boolean
   status: string | undefined
+  street: string | undefined
   isSpectator: boolean
   enabled: boolean
   /** game が取得できているか。最初の観測は記録のみで鳴らさない */
@@ -11,21 +14,19 @@ type Args = {
   onPlay: () => void
 }
 
-export function useTurnSound({ isMyTurn, status, isSpectator, enabled, ready, onPlay }: Args) {
-  const initialized = useRef(false)
-  const prevActive = useRef(false)
+export function useTurnSound({ isMyTurn, status, street, isSpectator, enabled, ready, onPlay }: Args) {
+  const previous = useRef<TurnSoundObservation>(null)
   const onPlayRef = useRef(onPlay)
   useEffect(() => {
     onPlayRef.current = onPlay
   }, [onPlay])
 
   useEffect(() => {
-    if (!ready) return
     const active = isTurnSoundActive({ isMyTurn, status, isSpectator })
-    if (shouldPlayTurnSound({ initialized: initialized.current, prevActive: prevActive.current, active, enabled })) {
+    const { next, shouldPlay } = observeTurnSound(previous.current, { ready, active, enabled, street })
+    previous.current = next
+    if (shouldPlay) {
       onPlayRef.current()
     }
-    initialized.current = true
-    prevActive.current = active
-  }, [isMyTurn, status, isSpectator, enabled, ready])
+  }, [isMyTurn, status, street, isSpectator, enabled, ready])
 }

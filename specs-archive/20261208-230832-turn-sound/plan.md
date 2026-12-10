@@ -6,7 +6,7 @@
 
 ## Summary
 
-フロントエンドのみの変更。既存の `isMyTurn`（`current_player === mySeat`）と `game.status`、観戦フラグを入力に、「手番が自分以外 → 自分に変わった」瞬間だけ短い通知音を鳴らす。音は Web Audio API で合成し（音源ファイルを持たない）、有効/無効と音量は `localStorage` に保存する。判定ロジックは副作用のない純関数に切り出し、ユニットテストで検証する。バックエンド・API・DB は変更しない。
+フロントエンドのみの変更。既存の `isMyTurn`（`current_player === mySeat`）、`game.status`、観戦フラグ、API の `game.street` を使い、通知対象に変わった時と、通知対象のまま未観測のストリートを取得した時に短い通知音を 1 回鳴らす。音は Web Audio API で合成し（音源ファイルを持たない）、有効/無効と音量は `localStorage` に保存する。判定ロジックは副作用のない純関数に切り出し、ユニットテストで検証する。バックエンド・API・DB は変更しない。
 
 ## Technical Context
 
@@ -16,7 +16,7 @@
 
 **Storage**: ブラウザ `localStorage`（`mapoker_turn_sound`: `{enabled, volume}`）。サーバー保存なし
 
-**Testing**: Vitest（純関数 `shouldPlayTurnSound` と設定の読み書き）。`npm run lint`、`npm run build`、手動確認（quickstart.md）
+**Testing**: Vitest（純関数 `observeTurnSound` と設定の読み書き）。`npm run lint`、`npm run build`、手動確認（quickstart.md）
 
 **Target Platform**: モダンブラウザ（Chrome / Safari / Firefox）。モバイル Safari の自動再生制限を考慮
 
@@ -32,7 +32,7 @@
 
 | 原則 | 判定 | 根拠 |
 |---|---|---|
-| I. ゲームロジックはバックエンドのみ | 適合 | 判定入力は API 由来の `current_player` / `status`。新たな進行判定を作らない（純関数は「前回値と今回値の比較」のみ） |
+| I. ゲームロジックはバックエンドのみ | 適合 | 判定入力は API 由来の `current_player` / `status` / `game.street`。新たな進行判定を作らない（純関数は通知対象が続く間に観測した値との照合のみ） |
 | II. ドメイン層は非依存 | 適合（対象外） | バックエンド変更なし |
 | III. テストで守る | 適合 | 判定関数に Vitest。バックエンドの JaCoCo 85% は影響なし |
 | IV. Flyway 追記のみ | 適合（対象外） | DB 変更なし |
@@ -60,7 +60,7 @@ specs/20261208-230832-turn-sound/
 
 ```text
 mapoker-frontend/src/
-├── turnSound.ts                 # 新規: shouldPlayTurnSound（純関数）、設定の load/save、playTurnSound（Web Audio）
+├── turnSound.ts                 # 新規: observeTurnSound（純関数）、設定の load/save、playTurnSound（Web Audio）
 ├── turnSound.test.ts            # 新規: Vitest
 ├── hooks/useTurnSound.ts        # 新規: isMyTurn の変化を監視して再生。初回観測では鳴らさない
 ├── App.tsx                      # 変更: useTurnSound を呼び、設定 state を GameScreen に渡す
@@ -76,7 +76,7 @@ harness/checks                   # 変更: フロントの lint / test を必須
 
 1. **音の生成**: 音源ファイルではなく Web Audio API のオシレーターで短い 2 音を合成する。理由: ファイル配置・ライセンス・読み込み失敗がなくなり、`docs/features/turn-sound.md` の「音源を public/sounds に置く」案より単純。代替案（mp3 同梱）は研究メモ参照。
 2. **自動再生制限の回避**: オンにするクリック時に `AudioContext` を作成・`resume()` する。設定が保存済みで再訪した場合は、最初のユーザー操作（pointerdown）で `resume()` する。
-3. **初回観測では鳴らさない**: `useTurnSound` が最初に `game` を観測した時点の `isMyTurn` は「前回値」として記録するだけにする（ページ読み込み直後・リロードで鳴らさない: spec Edge Cases）。
+3. **初回観測では鳴らさない**: `useTurnSound` はゲームと自席が最初に確定した時点の通知対象状態と `game.street` を記録する（ページ読み込み直後・リロードで鳴らさない: spec Edge Cases）。
 4. **ハンド開始時**: 既存の `prevIsMyTurnRef` は `startHand` でリセットされ、アクション量の初期化用途に使われている。通知音は別の ref を持ち、この挙動を変えない。
 5. **テスト基盤**: Vitest を追加する（現状フロントにユニットテスト基盤がない）。Playwright は devDependency にあるが E2E で音は検証しづらいため使わない。**利用者の確認事項**: 新しい devDependency の追加。
 
