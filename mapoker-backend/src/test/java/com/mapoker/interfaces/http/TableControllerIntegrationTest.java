@@ -1,7 +1,5 @@
 package com.mapoker.interfaces.http;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mapoker.application.ports.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -11,6 +9,8 @@ import org.springframework.http.MediaType;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -27,7 +27,7 @@ class TableControllerIntegrationTest {
     private MockMvc mockMvc;
 
     @Autowired
-    private ObjectMapper objectMapper;
+    private JsonMapper objectMapper;
 
     @Autowired
     private UserRepository userRepository;
@@ -161,7 +161,7 @@ class TableControllerIntegrationTest {
         JsonNode tables = objectMapper.readTree(response);
         assertThat(tables.isArray()).isTrue();
         assertThat(tables.size()).isPositive();
-        assertThat(tables.findValuesAsText("name"))
+        assertThat(tables.findValuesAsString("name"))
                 .contains("Lobby Filter Public")
                 .doesNotContain("Lobby Filter Serious", "Lobby Filter Private");
     }

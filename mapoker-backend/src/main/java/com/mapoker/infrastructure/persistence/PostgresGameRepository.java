@@ -1,8 +1,5 @@
 package com.mapoker.infrastructure.persistence;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mapoker.application.game.ActionRecord;
 import com.mapoker.application.ports.GameRepository;
 import com.mapoker.domain.card.Card;
@@ -17,6 +14,9 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -34,9 +34,9 @@ public class PostgresGameRepository implements GameRepository {
     private static final TypeReference<List<Card>> CARD_LIST = new TypeReference<>() {};
 
     private final JdbcTemplate jdbc;
-    private final ObjectMapper mapper;
+    private final JsonMapper mapper;
 
-    public PostgresGameRepository(JdbcTemplate jdbc, ObjectMapper mapper) {
+    public PostgresGameRepository(JdbcTemplate jdbc, JsonMapper mapper) {
         this.jdbc = jdbc;
         this.mapper = mapper;
     }
@@ -335,7 +335,7 @@ public class PostgresGameRepository implements GameRepository {
         }
         Object declRaw = row.get("showdown_declarations");
         if (declRaw != null) {
-            var rawMap = fromJson(str(declRaw), new com.fasterxml.jackson.core.type.TypeReference<java.util.Map<String, Boolean>>() {});
+            var rawMap = fromJson(str(declRaw), new TypeReference<Map<String, Boolean>>() {});
             if (rawMap != null) {
                 java.util.Map<Integer, Boolean> decl = new java.util.HashMap<>();
                 rawMap.forEach((k, v) -> decl.put(Integer.parseInt(k), v));
@@ -366,7 +366,7 @@ public class PostgresGameRepository implements GameRepository {
     private String toJson(Object obj) {
         try {
             return mapper.writeValueAsString(obj);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new RuntimeException("JSON serialization failed", e);
         }
     }
