@@ -178,6 +178,7 @@ function App() {
   useTurnSound({
     isMyTurn,
     status: game?.status,
+    street: game?.street,
     isSpectator,
     enabled: turnSound.enabled,
     ready: isTurnSoundReady({ hasGame: game !== null, mySeat }),

@@ -15,9 +15,10 @@
 
 | 項目 | 説明 |
 |---|---|
-| `initialized` | 最初に `game` を観測したか。false の間は鳴らさず記録のみ |
+| `initialized` | ゲームと自席が確定した状態を観測済みか。初回は記録のみ |
 | `prevActive` | 前回の `isMyTurn && status === 'in_progress' && !isSpectator` |
+| `prevStreet` | 前回観測した API の `game.street` |
 
 ### 状態遷移
 
-`prevActive=false` かつ `active=true` かつ `initialized=true` かつ `enabled=true` のときだけ再生する。それ以外は再生しない。
+観測済みでサウンドが有効かつ今回が通知対象の場合、前回が通知対象外だったか、前回と今回の両方で `game.street` を取得できて値が異なれば 1 回再生する。観測値はサウンド無効時も更新する。ゲームまたは自席が未確定になったら前回の観測値を破棄する。

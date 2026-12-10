@@ -11,14 +11,17 @@ export function isTurnSoundActive(args: { isMyTurn: boolean; status: string | un
   return args.isMyTurn && args.status === 'in_progress' && !args.isSpectator
 }
 
-/** 非対象 → 対象に変わった瞬間だけ true。最初の観測では鳴らさない */
+/** 通知対象になった時、または対象のままストリートが変わった時に true */
 export function shouldPlayTurnSound(args: {
   initialized: boolean
   prevActive: boolean
   active: boolean
   enabled: boolean
+  prevStreet: string | undefined
+  street: string | undefined
 }): boolean {
-  return args.initialized && args.enabled && !args.prevActive && args.active
+  const streetChanged = args.prevStreet !== undefined && args.street !== undefined && args.prevStreet !== args.street
+  return args.initialized && args.enabled && args.active && (!args.prevActive || streetChanged)
 }
 
 /** 最初の観測を「記録のみ」にできる状態か。game と自席の両方が確定するまで待つ */

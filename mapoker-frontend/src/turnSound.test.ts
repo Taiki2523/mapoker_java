@@ -10,21 +10,33 @@ import {
 } from './turnSound'
 
 describe('shouldPlayTurnSound', () => {
-  const base = { initialized: true, prevActive: false, active: true, enabled: true }
-  it('false→true の立ち上がりだけ鳴らす', () => {
+  const base = { initialized: true, prevActive: false, active: true, enabled: true, prevStreet: 'preflop', street: 'preflop' }
+  const nextStreet = { ...base, street: 'flop' }
+  it('同じストリートでも通知対象になったら鳴らす', () => {
     expect(shouldPlayTurnSound(base)).toBe(true)
   })
   it('最初の観測では鳴らさない', () => {
     expect(shouldPlayTurnSound({ ...base, initialized: false })).toBe(false)
   })
-  it('手番が継続中は鳴らさない', () => {
+  it('自分の手番が同じストリートで継続中は鳴らさない', () => {
     expect(shouldPlayTurnSound({ ...base, prevActive: true })).toBe(false)
   })
+  it('自分の手番のまま次のストリートに進むと鳴らし、同じ状態の再取得では鳴らさない', () => {
+    expect(shouldPlayTurnSound({ ...nextStreet, prevActive: true })).toBe(true)
+    expect(shouldPlayTurnSound({ ...nextStreet, prevActive: true, prevStreet: 'flop' })).toBe(false)
+  })
+  it('手番とストリートが同時に変わっても通知対象になる', () => {
+    expect(shouldPlayTurnSound(nextStreet)).toBe(true)
+  })
+  it('前後いずれかのストリートが未取得ならストリートの変化では鳴らさない', () => {
+    expect(shouldPlayTurnSound({ ...base, prevActive: true, prevStreet: undefined })).toBe(false)
+    expect(shouldPlayTurnSound({ ...base, prevActive: true, street: undefined })).toBe(false)
+  })
   it('対象でなければ鳴らさない', () => {
-    expect(shouldPlayTurnSound({ ...base, active: false })).toBe(false)
+    expect(shouldPlayTurnSound({ ...nextStreet, active: false })).toBe(false)
   })
   it('無効時は鳴らさない', () => {
-    expect(shouldPlayTurnSound({ ...base, enabled: false })).toBe(false)
+    expect(shouldPlayTurnSound({ ...nextStreet, prevActive: true, enabled: false })).toBe(false)
   })
 })
 

@@ -105,3 +105,10 @@ description: "手番通知サウンドのタスク一覧"
 
 - [X] T024 `mapoker-frontend/src/turnSound.ts` に純関数 `isTurnSoundReady({ hasGame, mySeat })`（`hasGame && mySeat !== null`）を追加し、`mapoker-frontend/src/turnSound.test.ts` で `mySeat` 未確定・`game` なしでは false、両方あれば true になることを検証する per plan: R4 純関数でテスト (partial)
 - [X] T025 `mapoker-frontend/src/App.tsx` の `useTurnSound` の `ready` を `isTurnSoundReady({ hasGame: game !== null, mySeat })` に変更し、`mySeat` が `game` より遅れて確定しても、読み込み直後に鳴らないようにする per spec Edge Cases・US1/AC2 (partial)
+
+## Phase 8: ストリート移行時の通知
+
+T003〜T005 は当初の実装を記録したもので、現在の判定は T026 を参照する。
+
+- [X] T026 API の `game.street` を使い、自分の手番のままストリートが進んだ時も 1 回通知する。既存の手番通知と再生条件を維持し、判定の単体テストと関連文書を更新する。
+- [ ] T027 quickstart.md に沿って、オンライン・オフラインテーブルでストリート移行と再取得時の通知音を手動確認する。
