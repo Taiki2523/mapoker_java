@@ -11,6 +11,7 @@
 | [table-play.md](table-play.md) | テーブルでのプレイ中の操作と通知 |
 | [table-membership.md](table-membership.md) | テーブルとルームの参加、再バイイン、退席 |
 | [http-errors.md](http-errors.md) | HTTP API 共通のエラー応答と整数項目の入力 |
+| [frontend-delivery.md](frontend-delivery.md) | フロントエンドの静的ファイルと応答ヘッダー |
 
 ## 書き方
 
