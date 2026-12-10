@@ -5,7 +5,7 @@ INSERT INTO games (
     deck_pos, community, acted, raise_open, last_showdown, showdown_declarations
 ) VALUES (
     'compatibility-source', 'showdown', 'river', 0, 0, 1, -1,
-    0, 10, 20, 'low_index',
+    0, 10, 20, 20, 'low_index',
     '["AS","TH","KC","QD","2C","3D","4H","5S","9C","8D"]',
     9, '["2C","3D","4H","5S","9C"]', '[true,false]', true,
     '{"winnerIndexes":[0],"bestHand":{"rank":"Straight","kickers":["5"]},"payouts":[20,0]}',
