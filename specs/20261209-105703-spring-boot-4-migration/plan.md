@@ -23,7 +23,7 @@ Spring Boot 3.5.16 を **4.1 系の実施時点の最新パッチ（2026-12-09 �
 
 **Storage**: PostgreSQL（Flyway。既存 `V*.sql` は不変）。JSON 列 `deck` / `community` / `hole` / `acted` と、`last_showdown` などを Jackson で読み書き
 
-**Testing**: JUnit 5（Boot 4.1.3 管理は 6.0.3）、Mockito、Spring Security Test、Testcontainers（integrationTest）、JaCoCo 85%
+**Testing**: 現行は JUnit 5（Boot 3.5 の管理版）。移行後は Boot 4.1.3 の管理版 JUnit 6.0.3（テストの記述は JUnit Jupiter の API で互換の見込み。実施時に確認）、Mockito、Spring Security Test、Testcontainers（`src/test/java` 配下の統合テスト）、JaCoCo 85%
 
 **Target Platform**: Linux コンテナ（`eclipse-temurin:21-jre-alpine`）。CI の container-scan (backend)（Trivy）
 
@@ -76,7 +76,7 @@ mapoker-backend/
 │   ├── interfaces/http/                     # 注釈のみ。パッケージ変更なし
 │   └── domain/                              # 変更しない（注釈の import は維持）
 ├── src/test/java/                           # 特性化テストの追加、2 ファイルの ObjectMapper 利用
-├── src/integrationTest/java/                # Testcontainers。Flyway 12 と JSON 読み出しの確認
+├── src/test/java/com/mapoker/               # Testcontainers を使う PostgresPersistenceIntegrationTest（Flyway 12 と JSON 読み出しの確認）。`src/integrationTest/` は現状存在しない
 └── Dockerfile                               # 変更見込みなし（Java 21 のまま）
 .trivyignore.yaml                            # 2 件を削除
 docs/designs/SECURITY.md                     # 更新

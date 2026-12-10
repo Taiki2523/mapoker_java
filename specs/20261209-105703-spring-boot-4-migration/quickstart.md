@@ -31,18 +31,39 @@ cd mapoker-backend
 1. 移行前（A のコミット）のコードで DB を初期化し、ゲーム状態と履歴を書く。
 2. 同じ DB に対して移行後のコードを起動し、Flyway 履歴（checksum エラーなし）と読み書きを確認する。
 3. 移行後に書いたデータを、A のコミットのコードで再読み込みする（ロールバックの確認）。
-4. 完了条件: 比較元を明示して `V*.sql` に差分がないこと。検証中（T015）は `git diff <T005 で記録した A のコミット SHA> -- mapoker-backend/src/main/resources/db/migration`（作業ツリーとの比較で未コミットを含む）と `git status --short -- mapoker-backend/src/main/resources/db/migration`（未追跡ファイル）が空であること。最終確認（T026）は `git diff <A の SHA>..HEAD -- ...`（および `origin/develop..HEAD`）が空であること。Postgres 系のテストが**スキップされていない**（Surefire のレポートで skipped=0。Docker が使えない場合は未実施として報告する）。
+4. 完了条件: 比較元を明示して `V*.sql` に差分がないこと。検証中（T015）は `git diff <T005 で記録した A のコミット SHA> -- mapoker-backend/src/main/resources/db/migration`（作業ツリーとの比較で未コミットを含む）と `git status --short -- mapoker-backend/src/main/resources/db/migration`（未追跡ファイル）が空であること。最終確認（T026）は `git diff <A の SHA>..HEAD -- mapoker-backend/src/main/resources/db/migration` が空であること。PR 全体の差分も確認する場合は、`develop` の現在の先頭ではなく、PR のマージベース（`git merge-base origin/develop HEAD`）を比較元にする（`develop` 側で SQL が変わっていても誤検出しないため）。Postgres 系のテストが**スキップされていない**（Surefire のレポートで skipped=0。Docker が使えない場合は未実施として報告する）。
 
 ## 4. 本番相当の起動
 
+`docker-compose.yaml` は `POSTGRES_PASSWORD` が必須（未設定だとビルドも起動も失敗する）。検証用の環境ファイルは**コミットしない一時ファイル**として作り、値は検証用の使い捨てにする（リポジトリの `.gitignore` 対象の場所か、リポジトリ外に置く）。
+
 ```bash
-docker compose build backend    # 実際のサービス名は docker-compose.yaml で確認
-# postgresql / production プロファイルで起動し、次を確認
+ENVF=$(mktemp)            # リポジトリ外の一時ファイル
+printf 'POSTGRES_PASSWORD=%s\nDB_DATA_LOCATION=%s\nUPLOADS_LOCATION=%s\n' "$(openssl rand -hex 16)" "$(mktemp -d)" "$(mktemp -d)" > "$ENVF"
+docker compose --env-file "$ENVF" build backend db
+docker compose --env-file "$ENVF" up -d db backend    # 既定は postgresql,production プロファイル
+docker compose --env-file "$ENVF" ps                  # backend が healthy になるまで待つ
+# ホスト公開ポートは docker-compose.yaml の backend の ports で確認する（127.0.0.1 限定）
 curl -fsS http://127.0.0.1:<port>/actuator/health
 curl -fsS -c cookies.txt http://127.0.0.1:<port>/v1/auth/csrf | jq .
+docker compose --env-file "$ENVF" down && rm -f "$ENVF"   # 後始末（自分が起動したものだけ）
 ```
 
 期待: health が UP、CSRF トークンが取得できる。
+
+## 4b. 移行前後のスモーク比較（T022、SC-005）
+
+同じシナリオを、A のコミット（移行前）と移行後のコードで、同じ手順で実行して観測結果を比べる。
+
+| シナリオ | 観測する結果 | 比較の方法 |
+|---|---|---|
+| ゲーム作成 → ハンド開始 → アクション → ショーダウン → 終了 | 各応答のステータスコードと JSON の項目名・型、`status`、`current_player`、ショーダウン時のホールカードの公開範囲 | `jq -S 'keys'` と値の型で正規化して差分を取る |
+| ルーム参加・退席・再バイイン | 同上、席の状態 | 同上 |
+| ログイン → CSRF 取得 → 変更リクエスト → ログアウト（local ではなく production 相当のプロファイル） | ステータスコード、Cookie 属性、トークンなしの拒否 | 同上 |
+| STOMP 購読・更新（CONNECT、指定購読先、権限外の拒否） | 受信メッセージの項目名・型 | 同上 |
+
+- 記録先: 作業記録（PR の説明に要約）。差分が 0 件であること、差分があれば項目と理由を書く。
+- 実施できない項目（Docker 不可、Google 認証の実トークンなど）は、未実施として理由を書き、合格としない。
 
 ## 5. セキュリティ検査（例外なし）
 
