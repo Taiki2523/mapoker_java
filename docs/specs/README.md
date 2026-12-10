@@ -9,6 +9,7 @@
 | 文書 | 扱う範囲 |
 |---|---|
 | [table-membership.md](table-membership.md) | テーブルとルームの参加、再バイイン、退席 |
+| [table-play.md](table-play.md) | テーブルでのプレイ中の操作と通知 |
 
 ## 書き方
 
