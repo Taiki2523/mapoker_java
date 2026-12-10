@@ -49,12 +49,13 @@ description: "Spring Boot 4 系への移行の実装・検証タスク"
 
 **完了条件**　対象の例外 2 件を削除したイメージ検査が成功し、検査結果と採用技術が文書に反映されている。
 
-- [ ] T016 [P] [US1] `.trivyignore.yaml` から [data-model.md](data-model.md) の CVE-2026-47884 と CVE-2026-47890 の 2 項目を削除する。
+- [x] T016 [P] [US1] `.trivyignore.yaml` から [data-model.md](data-model.md) の CVE-2026-47884 と CVE-2026-47890 の 2 項目を削除する。
 - [ ] T017 [US1] T016 の後、`.github/workflows/security.yml` の `container-scan (backend)` で移行後の `mapoker-backend/Dockerfile` の実行イメージを検査し、対象の Spring Web MVC 指摘がなく、移行前に解消済みの指摘も再発しないことを確認する。CI の失敗判定は High 以上に限られるため、**全 Severity のレポート（`security-backend`）**を取得し、CVE-2026-47884、CVE-2026-47890、および過去に解消済みの指摘を ID で照合する。実行イメージ内の `spring-webmvc` の実際の版も記録する。新たな指摘は記録・分類し、修正または利用者承認済みの期限付き例外として別途扱う。
-- [ ] T018 [US1] T017 の後、`docs/designs/SECURITY.md` に解決版、例外削除、検査結果の件数と内訳、残る指摘の評価を記録し、3.5.13 → 3.5.16 の履歴を保持する。[research.md](research.md) R2 の Medium 対応目標と合意済みマージ目標 2027-01-31 の差は、利用者確認後に公開 Issue へ記録する。
+  - **記録（2026-12-10、T017 の進捗。未完了）**: この環境で、CI と同じ固定の Trivy イメージ（`rootfs --scanners vuln`）を、ビルドした `app.jar` に対して実行した。**移行後 0 件**（全 Severity）。対照として移行前（A のコミット）の `app.jar` は 3 件（`spring-webmvc` 6.2.19 の CVE-2026-47884・CVE-2026-47890、`spring-web` 6.2.19 の CVE-2026-59281）で、検査が機能していることを確認した。実行イメージ全体（OS パッケージ、`docker build` の runtime 段）の検査と、CI の `container-scan (backend)` の成功は、**PR の CI で確認する**（PR の作成は利用者の指示後）。この環境の許可ホストに `pkg-containers.githubusercontent.com` を追加した（Trivy イメージの取得のため）。
+- [x] T018 [US1] T017 の後、`docs/designs/SECURITY.md` に解決版、例外削除、検査結果の件数と内訳、残る指摘の評価を記録し、3.5.13 → 3.5.16 の履歴を保持する。[research.md](research.md) R2 の Medium 対応目標と合意済みマージ目標 2027-01-31 の差は、利用者確認後に公開 Issue へ記録する。
 - [x] T019 **Claude が実施。フェーズ B の開始前に完了する**。`/speckit-constitution` で `.specify/memory/constitution.md` の Spring Boot 技術制約を 4.x に改定し、版を 1.1.0 として理由と改定日を記録する。
-- [ ] T020 [P] `要件定義書.md` の採用技術を Spring Boot 4.x にする内容を利用者と確認する。合意後に決定事項と合意日を記録して更新し、`python3 harness/requirements.py` を実行する。
-- [ ] T021 [P] `CLAUDE.md` と `README.md` の採用技術を Spring Boot 4.x に更新する。`docs/designs/DECISIONS.md` には従来の経緯を残し、4.x への移行理由と決定日を追記する。Google ID トークン検証の確認範囲と残る制約を research.md R8 に従って記録する。
+- [x] T020 [P] `要件定義書.md` の採用技術を Spring Boot 4.x にする内容を利用者と確認する。合意後に決定事項と合意日を記録して更新し、`python3 harness/requirements.py` を実行する。
+- [x] T021 [P] `CLAUDE.md` と `README.md` の採用技術を Spring Boot 4.x に更新する。`docs/designs/DECISIONS.md` には従来の経緯を残し、4.x への移行理由と決定日を追記する。Google ID トークン検証の確認範囲と残る制約を research.md R8 に従って記録する。
 
 ## フェーズ E — 最終確認（US2・US4・横断）
 

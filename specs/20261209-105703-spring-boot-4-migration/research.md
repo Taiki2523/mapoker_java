@@ -76,6 +76,7 @@ Alternatives: ブリッジ使用（却下）。
 ## R8. 第三者ライブラリ
 
 - google-api-client 2.7.2: Jackson に依存せず gson / Guava を使う（POM で確認）。Spring Boot の版とは独立。**実際の Google ID トークン検証の動作確認は本番外では不可のため、ユニットテストの範囲で確認**し、残るリスクとして記録する。
+- T027 は検証器に渡す設定と結果に対するアプリ側の挙動をモックで固定した。署名・期限・audience の暗号的判定は第三者ライブラリの責務であり、本番の実トークンでの動作確認は未実施（残るリスク）。
 - bucket4j-core 8.10.1: Spring 非依存の見込み。`LoginRateLimitFilter` のテストで確認。
 
 ## R9. 検査（Trivy）

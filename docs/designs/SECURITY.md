@@ -2,6 +2,23 @@
 
 確認日: 2026-10-24（日本時間）。本番環境への反映はまだ行っていない。
 
+## 2026-12-10: Spring Boot 4 系への移行
+
+- Spring Boot を 3.5.16 から 4.1.3 へ更新した（Spring Framework 7.0.11、Spring Security 7.1.3、Tomcat 11.0.27、Jackson 3.1.8、Flyway 12.4.0）。Java 21 は維持。
+- Spring Framework 6.2 系の公開済みの脆弱性（CVE-2026-47884、CVE-2026-47890、CVE-2026-59281）は、OSS の修正版が 7.0.9 以降のみのため、基盤の更新で解消した。`.trivyignore.yaml` の例外 2 件は削除した（例外なし）。
+- `pom.xml` の個別の固定は、BOM が同一以上の Jackson（2 系の固定は 3 系の BOM と不整合）、Tomcat（10.1 の固定は Tomcat 11 と不整合）、PostgreSQL JDBC、Log4j 2 を削除し、BOM が管理しない Guava（33.7.2-jre）は維持した。
+- 評価の差: Trivy の Severity は CVE-2026-47884 と CVE-2026-47890 を CRITICAL とするが、Spring の公式情報は Medium と Low。いずれも本アプリが使わない機能（XsltView、SSE のビュー断片）が前提で、影響は限定的と評価して例外を置いていた。更新により例外自体が不要になった。
+- 検査（Trivy 0.76.1 の固定イメージ、`rootfs --scanners vuln`、ビルドした `app.jar`）:
+
+| 対象 | 移行前（A のコミット） | 移行後 |
+|---|---:|---:|
+| backend の Java 依存 | 3 件（`spring-webmvc` 6.2.19 の 2 件、`spring-web` 6.2.19 の 1 件） | 0 件 |
+
+  実行イメージ全体（OS パッケージを含む）の検査は CI の `container-scan (backend)` で確認する。ここでの検査は、同じ手順で作った `app.jar` の Java 依存のみ。
+- 互換性の確認: テスト 282 件が全件成功（DB テストを含む）。旧版が適用した PostgreSQL に新版を起動し、Flyway の履歴 17 行とチェックサムが同一であることを確認した（`repair` は不要）。
+- Boot 4 で自動構成クラスのパッケージが変わった。`local` プロファイルの除外指定は旧クラス名のままだと黙って無視されるため、新クラス名に更新した。
+- 残る確認: 実際の Google ID トークンでの本番相当の動作確認は未実施（検証器の設定と結果の扱いはモックで固定）。
+
 ## 今回の変更
 
 - Java 21を維持し、Spring Bootを3.5.13から3.5.16へ更新。
@@ -40,14 +57,12 @@ Trivy 0.76.1を以下のイメージdigestで実行した。
 
 件数はパッケージと脆弱性の組み合わせの数で、重複しないCVE件数ではない。修正版を含む検査用イメージのタグは`mapoker-security-{backend,frontend,database}:review`。元イメージ・稼働コンテナは更新していない。
 
-## Springに残る2件の評価
+## Springに残っていた2件の評価（解消済み）
 
-生のスキャン結果には2件とも残す。`.trivyignore.yaml`は特定バージョンのJARパスに限定し、2027-03-31までの期限（2026-12-09にリポジトリ所有者が承認し更新）を設定したCI判定用の例外である。
+2026-10-24 の更新後、生のスキャン結果に次の 2 件が残り、2026-12-09 にリポジトリ所有者が承認した期限付きの例外（再評価期限 2027-03-31）を置いていた。2026-12-10 の Spring Boot 4 系への移行で解消し、例外は削除した。
 
 - [CVE-2026-47884](https://spring.io/security/cve-2026-47884/): XsltViewと暗黙のview名による画面描画が前提。本アプリはJSON REST APIで、該当のView設定・描画処理を使用しない。
 - [CVE-2026-47890](https://spring.io/security/cve-2026-47890/): SSEでview fragmentを描画することが前提。本アプリはSTOMP WebSocketを使い、SSE/view fragmentを使用しない。
-
-上記の機能を追加する場合、期限前でも例外を再評価する。公式情報上、6.2系の修正版はEnterprise Support、OSS修正版は7.0.9以降である。Spring Boot 4への移行は別途互換性検証を伴うため、別PRで対応する。
 
 ## 検証
 

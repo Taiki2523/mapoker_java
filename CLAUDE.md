@@ -55,7 +55,7 @@ SPRING_PROFILES_ACTIVE=local,postgresql \
 
 ## Architecture
 
-**Texas Hold'em poker engine** — Spring Boot 3.x HTTP API managing game state by `game_id` (stateless HTTP; no in-memory sessions).
+**Texas Hold'em poker engine** — Spring Boot 4.x HTTP API managing game state by `game_id` (stateless HTTP; no in-memory sessions).
 
 ### Package structure
 
