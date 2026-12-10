@@ -4,7 +4,10 @@ import com.mapoker.application.game.GameLifecycleService;
 import com.mapoker.application.game.GameReadService;
 import com.mapoker.application.history.UserTableHistoryService;
 import com.mapoker.application.wallet.WalletService;
+import com.mapoker.domain.game.GameStatus;
 import com.mapoker.domain.game.OddChipRule;
+import com.mapoker.domain.rules.Action;
+import com.mapoker.domain.rules.ActionType;
 import com.mapoker.infrastructure.config.GameProperties;
 import com.mapoker.infrastructure.config.WalletProperties;
 import com.mapoker.infrastructure.messaging.GameEventPublisher;
@@ -153,6 +156,25 @@ class MembershipConsistencyTest {
         assertThat(stackOf(seat)).isEqualTo(stack);
         verify(wallet).buyIn("pid-1", tableId, 500);
         verifyNoMoreInteractions(wallet);
+    }
+
+    @Test
+    void canStartNextHandAfterMidHandJoinAndPendingLeave() {
+        service.join(tableId, "alice", 500);
+        int leavingSeat = service.join(tableId, "bob", 500).assignedSeatIndex();
+        String gameId = store.tables.get(tableId).gameId();
+        var game = gameLifecycle.startHand(gameId, 10);
+        int joiningSeat = service.join(tableId, "carol", 500).assignedSeatIndex();
+        assertThat(game.getPlayers().get(joiningSeat).isSittingOut()).isTrue();
+        assertThat(service.leave(tableId, "bob", null))
+                .anyMatch(member -> member.seatIndex() == leavingSeat && member.pendingLeave());
+
+        game.applyAction(game.getCurrentPlayer(), Action.of(ActionType.FOLD, 0));
+        assertThat(game.getStatus()).isEqualTo(GameStatus.FINISHED);
+        service.processPendingLeaves(tableId);
+
+        assertThat(stackOf(leavingSeat)).isZero();
+        assertThat(gameRead.getGame(gameId).canStartHand()).isTrue();
     }
 
     @Test
