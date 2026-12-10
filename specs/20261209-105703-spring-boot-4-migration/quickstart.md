@@ -17,7 +17,7 @@ cd mapoker-backend
 ./harness/verify.sh                      # リポジトリ直下。必須チェックが全て成功
 cd mapoker-backend
 ./mvnw spotless:check
-./mvnw verify                            # 単体＋統合。JaCoCo 85% 以上
+./mvnw verify                            # 単体＋統合。テストは全件成功。JaCoCo は移行前の実測値 0.773 を下回らない（85% の判定は既存の未達のため verify 自体は失敗する。target/site/jacoco/jacoco.csv の命令カバレッジで比較する）
 ```
 
 期待: すべて成功。特性化テスト（contracts/compatibility.md）が、**アサーションを変えずに**成功（テスト基盤のインフラ調整は記録のうえ許容）。

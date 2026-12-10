@@ -43,7 +43,7 @@ Spring Boot 3.5.16 を **4.1 系の実施時点の最新パッチ（2026-12-09 �
 |---|---|---|
 | I. ロジックはバックエンドのみ | 適合 | フロント変更なし。API 契約不変 |
 | II. ドメイン層はフレームワーク非依存 | **既存の逸脱あり（本 Feature の範囲外）** | `domain` は既に Jackson の注釈（`@JsonCreator`、`@JsonValue`）を import しており、憲章の「Java 標準ライブラリのみ」から逸脱している。注釈パッケージは Jackson 3 でも `com.fasterxml.jackson.annotation` のため、本 Feature では変更不要。**本 Feature で悪化させない**（Jackson 注釈以外の import を増やさないことを検査テストで担保）。注釈を境界層へ移す是正は、API の表記を変えうる別件として、別 Issue で扱う |
-| III. テストで守る | 適合 | 特性化テストを先に追加。JaCoCo 85% 維持 |
+| III. テストで守る | 適合 | 特性化テストを先に追加。JaCoCo は移行前の実測値（0.773）から下げない（85% の未達は既存の状態で、別 Issue） |
 | IV. マイグレーションは追記のみ | 適合（要検証） | `V*.sql` は編集しない。Flyway 11→12 の major 更新で checksum 不一致が出ないことを検証する。出ても `repair` は使わない |
 | V. 機密情報をコミットしない | 適合 | 設定値の追加なし |
 | 技術制約「Spring Boot 3.x」 | **不適合（改定で解消）** | 本 Feature で 4.x になるため、憲章を `/speckit-constitution` で 1.1.0 に改定する。**フェーズ B の前に完了する**（tasks.md T019）。理由は本計画 |
@@ -91,7 +91,7 @@ CLAUDE.md、README.md、docs/designs/DECISIONS.md   # 「Spring Boot 3.x」の�
 
 | フェーズ | 内容 | 検証 |
 |---|---|---|
-| A. 基準の固定 | 3.5.16 で特性化テストを追加（全 HTTP ルート、JSON 表記、DB の既存 JSON 読み出し、CSRF、STOMP、エラー形式、Google ID トークン検証の境界、domain の import 検査）。ベースラインの `./mvnw verify` 結果を記録 | 現行で全成功。カバレッジ 85% 以上。DB テストがスキップされていない |
+| A. 基準の固定 | 3.5.16 で特性化テストを追加（全 HTTP ルート、JSON 表記、DB の既存 JSON 読み出し、CSRF、STOMP、エラー形式、Google ID トークン検証の境界、domain の import 検査）。ベースラインの `./mvnw verify` 結果を記録 | 現行で全成功。命令カバレッジの実測値を記録（0.773）。DB テストがスキップされていない |
 | 憲章の改定 | 技術制約を 4.x に改定（Claude） | B の前に完了 |
 | B. 基盤の更新 | 親を 4.1 系最新パッチに、starter を改名。固定の整理。Security 7・Tomcat 11 の設定調整 | 依存解決の成功、Framework 7.0.9 以降。Boot 4 は Jackson 2 を含まないため、**コンパイルの成功は要求しない**。コンパイルエラーが Jackson 型に起因するものだけであることを記録 |
 | C. Jackson 3 | `ObjectMapper`/`JsonProcessingException`/`TypeReference` を `tools.jackson` 系へ。注釈は維持 | `test-compile` の成功と、A のテストの**アサーションが無改変**で全件成功 |
