@@ -78,18 +78,6 @@ public class TableMembershipService {
 
             if (existing != null) {
                 int currentStack = gameLifecycle.getSeatStack(table.gameId(), existing.seatIndex());
-                GameState state = gameRead.getGame(table.gameId());
-                boolean handActive = (state.getStatus() == GameStatus.IN_PROGRESS && state.getPot() > 0)
-                        || state.getStatus() == GameStatus.SHOWDOWN;
-
-                // 資金移動は明示的な再バイイン（buyIn > 0）のときだけ行う。再 join は冪等にする。
-                if (buyIn > 0 && currentStack > 0 && !handActive) {
-                    cashOutSeatStackIfPossible(
-                            existing.publicId() != null ? existing.publicId() : name,
-                            table.gameId(), existing.seatIndex());
-                    currentStack = 0;
-                }
-
                 if (currentStack == 0 && buyIn > 0) {
                     WalletService walletService = walletServiceProvider.getIfAvailable();
                     if (walletService != null && publicId != null) {
