@@ -11,7 +11,7 @@
 - **Alternatives**: 初回に無音を再生して解除する手法は iOS で不安定。
 
 ## R3: 「手番が変わった」の検出
-- **Decision**: `isMyTurn`（既存）と `game.status === 'in_progress'`、`!isSpectator` から `active = isMyTurn && inProgress && !spectator` を作り、通知対象に変わるか、対象のまま API の `game.street` が変わった時に 1 回鳴らす。初回観測は記録のみ。
+- **Decision**: `isMyTurn`（既存）と `game.status === 'in_progress'`、`!isSpectator` から `active = isMyTurn && inProgress && !spectator` を作り、通知対象に変わるか、対象が続く間に未観測の `game.street` を観測した時に 1 回鳴らす。初回観測は記録のみ。
 - **Rationale**: ポーリング・WebSocket のどちらの更新でも同じ `game` state を通るため、一箇所の `useEffect` で済む。通知対象が続く間に観測したストリートを記録するため、古い GET の結果が後から届いても観測済みの値で重複しない（SC-002）。
 
 ## R4: テスト方針
