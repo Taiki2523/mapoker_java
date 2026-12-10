@@ -66,6 +66,7 @@ description: "Spring Boot 4 系への移行の実装・検証タスク"
 - [ ] T022 [P] [US2] `quickstart.md` と `contracts/compatibility.md` に従い、移行前後でゲーム作成から終了、ルーム参加・退席・再バイイン、ログイン・ログアウト、CSRF 付き変更、STOMP 購読と更新をスモーク比較する。T001 の全ルート一覧に対する契約と主要 WebSocket フローの差分が 0 件であること、Google 認証（T027）とレート制限を確認し、再ログイン後の挙動を比較する。
 - [ ] T023 [P] [US4] `docker-compose.yaml` と `mapoker-backend/Dockerfile` でバックエンドイメージをビルドし、postgresql / production プロファイルで起動する。`/actuator/health` が UP、`/v1/auth/csrf` がトークンを返すことを確認し、起動・テスト時間を A の記録と比較する。
 - [ ] T024 [US4] Claude がリポジトリ直下の `./harness/verify.sh` と `mapoker-backend/` の `./mvnw spotless:check`・`./mvnw verify` を実行する。全必須チェック、A のテスト（アサーション無改変）を含む全テスト、JaCoCo の命令カバレッジが T005 の基準値（0.773）を下回らないことを確認し、失敗時はチェック名と終了コード、未実行時は理由を記録する。`quickstart.md` の依存ツリー・検査・文書の確認も完了する。
+  - **記録（2026-12-10、T024 の進捗。未完了）**: `./mvnw verify`（Docker あり）はテスト失敗 0、JaCoCo 命令カバレッジ 0.7731 で A の基準 0.773 を下回らない（85% ルールの違反は移行前から。別 Issue 扱い）。`./harness/verify.sh` は項目 7（ブランチ名）以外成功。項目 7 は `chore/spring-boot-4` ブランチで再確認が必要。`spotless` は未設定のため対象外（利用者判断待ち）。
 - [ ] T025 T022〜T024 の後、`tasks.md` を基に収束確認を行う。`docs/specs/` への反映要否を利用者に確認し、振る舞いが同じため永続仕様の更新が不要である理由を PR に記録する。恒久利用する検証資産が Feature ディレクトリの外にあることを確認してから、Claude が `/spec-archive` でアーカイブする。
 - [ ] T026 T025 の後、アーカイブを含む最終差分に対して Claude が `./harness/verify.sh` の成功を確認し、別セッションのレビューを受ける。`AGENTS.md` に従い、永続仕様の矛盾・反映漏れ・旧記述の残り、Flyway SQL の差分とドメインの import を確認する。`V*.sql` の差分は最終コミットと A の SHA で再確認する（`git diff <A の SHA>..HEAD -- mapoker-backend/src/main/resources/db/migration` が空）。検証・レビュー結果を利用者に報告し、利用者が PR をマージする。
 
