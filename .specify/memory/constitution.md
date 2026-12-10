@@ -19,7 +19,7 @@
 
 ## 技術制約
 
-- Java 21 / Spring Boot 3.x / Spring JDBC（ORM 不使用）/ PostgreSQL / Flyway。
+- Java 21 / Spring Boot 4.x / Spring JDBC（ORM 不使用）/ PostgreSQL / Flyway。
 - コードの整形は `./mvnw spotless:apply`、検査は `./mvnw spotless:check`。FQCN の直書きは禁止し `import` を使う。
 - 認証は Google ID token（infrastructure 層）。`local` プロファイル専用の分岐を本番コードに混在させない。
 
@@ -34,4 +34,4 @@
 
 本憲章は他の運用慣行に優先する。改定は `/speckit-constitution` で行い、理由と版を記録する。PR とレビューでは本憲章への適合を確認し、複雑さの追加は理由を示す。実行時の詳細な指針は `CLAUDE.md` と `AGENTS.md` を参照する。
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-08 | **Last Amended**: 2026-12-08
+**Version**: 1.1.0 | **Ratified**: 2026-12-08 | **Last Amended**: 2026-12-10

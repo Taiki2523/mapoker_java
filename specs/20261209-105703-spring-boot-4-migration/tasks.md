@@ -48,7 +48,7 @@ description: "Spring Boot 4 系への移行の実装・検証タスク"
 - [ ] T016 [P] [US1] `.trivyignore.yaml` から [data-model.md](data-model.md) の CVE-2026-47884 と CVE-2026-47890 の 2 項目を削除する。
 - [ ] T017 [US1] T016 の後、`.github/workflows/security.yml` の `container-scan (backend)` で移行後の `mapoker-backend/Dockerfile` の実行イメージを検査し、対象の Spring Web MVC 指摘がなく、移行前に解消済みの指摘も再発しないことを確認する。CI の失敗判定は High 以上に限られるため、**全 Severity のレポート（`security-backend`）**を取得し、CVE-2026-47884、CVE-2026-47890、および過去に解消済みの指摘を ID で照合する。実行イメージ内の `spring-webmvc` の実際の版も記録する。新たな指摘は記録・分類し、修正または利用者承認済みの期限付き例外として別途扱う。
 - [ ] T018 [US1] T017 の後、`docs/designs/SECURITY.md` に解決版、例外削除、検査結果の件数と内訳、残る指摘の評価を記録し、3.5.13 → 3.5.16 の履歴を保持する。[research.md](research.md) R2 の Medium 対応目標と合意済みマージ目標 2027-01-31 の差は、利用者確認後に公開 Issue へ記録する。
-- [ ] T019 **Claude が実施。フェーズ B の開始前に完了する**。`/speckit-constitution` で `.specify/memory/constitution.md` の Spring Boot 技術制約を 4.x に改定し、版を 1.1.0 として理由と改定日を記録する。
+- [x] T019 **Claude が実施。フェーズ B の開始前に完了する**。`/speckit-constitution` で `.specify/memory/constitution.md` の Spring Boot 技術制約を 4.x に改定し、版を 1.1.0 として理由と改定日を記録する。
 - [ ] T020 [P] `要件定義書.md` の採用技術を Spring Boot 4.x にする内容を利用者と確認する。合意後に決定事項と合意日を記録して更新し、`python3 harness/requirements.py` を実行する。
 - [ ] T021 [P] `CLAUDE.md` と `README.md` の採用技術を Spring Boot 4.x に更新する。`docs/designs/DECISIONS.md` には従来の経緯を残し、4.x への移行理由と決定日を追記する。Google ID トークン検証の確認範囲と残る制約を research.md R8 に従って記録する。
 
