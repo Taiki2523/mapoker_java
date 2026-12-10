@@ -87,3 +87,6 @@ package-lock.json
 
 # Terraform local working directories
 **/.terraform/
+
+# Backend runtime logs
+mapoker-backend/logs/
