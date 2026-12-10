@@ -1,0 +1,38 @@
+# Spring MVC handler mappings from com.mapoker.interfaces.http, including postgresql-only routes.
+# Comments record coverage before adding the compatibility tests.
+GET /v1/auth/csrf # AuthSecurityTest
+GET /v1/auth/hand-history # no existing route-level test
+GET /v1/auth/history # TableControllerIntegrationTest
+GET /v1/auth/me # no existing route-level test
+GET /v1/avatars/{filename:.+} # no existing route-level test
+GET /v1/games # GameControllerTest (controller unit)
+GET /v1/games/{id} # GameControllerTest (controller unit); GameControllerVisibilityTest (controller unit)
+GET /v1/games/{id}/actions # GameControllerTest (controller unit)
+GET /v1/games/{id}/session-summary # no existing route-level test
+GET /v1/rooms/{id}/members # RoomControllerTest (controller unit); TableControllerIntegrationTest
+GET /v1/tables # TableControllerIntegrationTest
+GET /v1/tables/{id} # no existing route-level test
+GET /v1/tables/{id}/members # TableControllerIntegrationTest
+GET /v1/version # VersionControllerTest (controller unit)
+GET /v1/wallet # no existing route-level test
+GET /v1/wallet/ledger # no existing route-level test
+PATCH /v1/auth/me/username # no existing route-level test
+POST /v1/admin/wallet/grants # WalletAuthorizationTest (service unit)
+POST /v1/auth/google # AuthSecurityTest; AuthControllerRateLimitTest (filter unit)
+POST /v1/auth/logout # AuthSecurityTest
+POST /v1/auth/me/avatar # no existing route-level test
+POST /v1/games # GameControllerTest (controller unit)
+POST /v1/games/{id}/actions # GameControllerTest (controller unit)
+POST /v1/games/{id}/cashout # no existing route-level test
+POST /v1/games/{id}/close-session # no existing route-level test
+POST /v1/games/{id}/seat # no existing route-level test
+POST /v1/games/{id}/showdown # GameControllerTest (controller unit)
+POST /v1/games/{id}/showdown/declare # no existing route-level test
+POST /v1/games/{id}/start # GameControllerTest (controller unit)
+POST /v1/games/{id}/straddle-intent # no existing route-level test
+POST /v1/rooms/{id}/join # RoomControllerTest (controller unit)
+POST /v1/rooms/{id}/leave # RoomControllerTest (controller unit)
+POST /v1/tables # TableControllerIntegrationTest
+POST /v1/tables/{id}/join # TableControllerIntegrationTest
+POST /v1/tables/{id}/leave # TableControllerIntegrationTest
+POST /v1/wallet/daily-bonus # no existing route-level test
