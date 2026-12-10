@@ -22,19 +22,19 @@ class WebSocketSecurityTest {
         var manager = config.messageAuthorizationManager(MessageMatcherDelegatingAuthorizationManager.builder());
         var auth = UsernamePasswordAuthenticationToken.authenticated("public-alice", null, List.of());
         for (String destination : List.of("/topic/tables/table-1/game", "/topic/tables/table-1/members", "/user/queue/hole-cards")) {
-            assertThat(manager.check(() -> auth, message(SimpMessageType.SUBSCRIBE, destination)).isGranted()).isTrue();
-            assertThat(manager.check(() -> auth, message(SimpMessageType.MESSAGE, destination)).isGranted()).isFalse();
+            assertThat(manager.authorize(() -> auth, message(SimpMessageType.SUBSCRIBE, destination)).isGranted()).isTrue();
+            assertThat(manager.authorize(() -> auth, message(SimpMessageType.MESSAGE, destination)).isGranted()).isFalse();
         }
-        assertThat(manager.check(() -> auth, message(SimpMessageType.SUBSCRIBE, "/queue/hole-cards-other-session")).isGranted()).isFalse();
-        assertThat(manager.check(() -> auth, message(SimpMessageType.SUBSCRIBE, "/topic/**")).isGranted()).isFalse();
+        assertThat(manager.authorize(() -> auth, message(SimpMessageType.SUBSCRIBE, "/queue/hole-cards-other-session")).isGranted()).isFalse();
+        assertThat(manager.authorize(() -> auth, message(SimpMessageType.SUBSCRIBE, "/topic/**")).isGranted()).isFalse();
     }
 
     @Test
     void anonymousUsersCannotConnectOrSubscribe() {
         var manager = config.messageAuthorizationManager(MessageMatcherDelegatingAuthorizationManager.builder());
         var anonymous = new AnonymousAuthenticationToken("key", "anonymousUser", AuthorityUtils.createAuthorityList("ROLE_ANONYMOUS"));
-        assertThat(manager.check(() -> anonymous, message(SimpMessageType.CONNECT, null)).isGranted()).isFalse();
-        assertThat(manager.check(() -> anonymous, message(SimpMessageType.SUBSCRIBE, "/topic/tables/table-1/game")).isGranted()).isFalse();
+        assertThat(manager.authorize(() -> anonymous, message(SimpMessageType.CONNECT, null)).isGranted()).isFalse();
+        assertThat(manager.authorize(() -> anonymous, message(SimpMessageType.SUBSCRIBE, "/topic/tables/table-1/game")).isGranted()).isFalse();
     }
 
     private Message<?> message(SimpMessageType type, String destination) {

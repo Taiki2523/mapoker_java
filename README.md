@@ -1,6 +1,6 @@
 # mapoker Java
 
-テキサスホールデムポーカーエンジン — Spring Boot 3.x による HTTP API。
+テキサスホールデムポーカーエンジン — Spring Boot 4.x による HTTP API。
 
 本番 URL: https://mapoker.marciadesign.org/
 

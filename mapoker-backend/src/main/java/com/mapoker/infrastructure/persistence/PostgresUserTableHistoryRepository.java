@@ -1,14 +1,14 @@
 package com.mapoker.infrastructure.persistence;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mapoker.application.table.TableRecord;
 import com.mapoker.application.history.UserTableHistoryEntry;
 import com.mapoker.application.ports.UserTableHistoryRepository;
 import org.springframework.context.annotation.Profile;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -26,9 +26,9 @@ public class PostgresUserTableHistoryRepository implements UserTableHistoryRepos
     private static final TypeReference<List<String>> STRING_LIST = new TypeReference<>() {};
 
     private final JdbcTemplate jdbc;
-    private final ObjectMapper mapper;
+    private final JsonMapper mapper;
 
-    public PostgresUserTableHistoryRepository(JdbcTemplate jdbc, ObjectMapper mapper) {
+    public PostgresUserTableHistoryRepository(JdbcTemplate jdbc, JsonMapper mapper) {
         this.jdbc = jdbc;
         this.mapper = mapper;
     }
@@ -149,7 +149,7 @@ public class PostgresUserTableHistoryRepository implements UserTableHistoryRepos
     private String toJson(Object value) {
         try {
             return mapper.writeValueAsString(value);
-        } catch (JsonProcessingException e) {
+        } catch (JacksonException e) {
             throw new RuntimeException("JSON serialization failed", e);
         }
     }
