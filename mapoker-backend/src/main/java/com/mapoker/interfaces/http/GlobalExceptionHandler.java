@@ -3,7 +3,13 @@ package com.mapoker.interfaces.http;
 import com.mapoker.interfaces.http.dto.ErrorResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.ConversionNotSupportedException;
+import org.springframework.beans.TypeMismatchException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.FieldError;
@@ -83,14 +89,36 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * 想定外の例外を 500 応答へ変換します。
+     * Spring MVC のクライアントエラーはステータスとヘッダーを保ち、想定外の例外は 500 に変換します。
      * ユーザーには汎用メッセージのみを返し、内部詳細はサーバーログに記録します。
      */
     @ExceptionHandler(Exception.class)
-    @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
-    public ErrorResponse handleGeneral(Exception e) {
+    public ResponseEntity<ErrorResponse> handleGeneral(Exception e) {
+        if (e instanceof org.springframework.web.ErrorResponse mvcError && mvcError.getStatusCode().is4xxClientError()) {
+            return clientError(mvcError.getStatusCode(), mvcError.getHeaders(), mvcError.getBody().getDetail(), e);
+        }
+        if (e instanceof TypeMismatchException && !(e instanceof ConversionNotSupportedException)) {
+            return clientError(HttpStatus.BAD_REQUEST, HttpHeaders.EMPTY, "invalid parameter value", e);
+        }
         log.error("Unhandled exception", e);
-        return ErrorResponse.of("internal_error", "サーバーエラーが発生しました");
+        return ResponseEntity.internalServerError()
+                .body(ErrorResponse.of("internal_error", "サーバーエラーが発生しました"));
+    }
+
+    private ResponseEntity<ErrorResponse> clientError(
+            HttpStatusCode status, HttpHeaders headers, String message, Exception e) {
+        log.warn("HTTP {}: {}", status.value(), e.getMessage());
+        String code = switch (status.value()) {
+            case 404 -> "not_found";
+            case 405 -> "method_not_allowed";
+            case 406 -> "not_acceptable";
+            case 415 -> "unsupported_media_type";
+            default -> "invalid_request";
+        };
+        return ResponseEntity.status(status)
+                .headers(headers)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(ErrorResponse.of(code, message));
     }
 
     private String formatFieldError(FieldError error) {

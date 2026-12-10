@@ -66,6 +66,36 @@ class GameStateTest {
     }
 
     @Test
+    void canStartHandWithPlayerWhoJoinedDuringPreviousHand() {
+        GameState g = newGame3P();
+        Player joining = g.getPlayers().get(2);
+        joining.setStack(0);
+        g.startHand(10);
+        joining.setSittingOut(true);
+        joining.setStack(100);
+        finishHandByFoldingToWinner(g);
+        g.getPlayers().get(1).setStack(0);
+
+        assertThat(g.canStartHand()).isTrue();
+    }
+
+    @Test
+    void nextUtgMatchesNextHandWithPlayerWhoJoinedDuringPreviousHand() {
+        GameState g = newGame3P();
+        Player joining = g.getPlayers().get(2);
+        joining.setStack(0);
+        g.startHand(10);
+        joining.setSittingOut(true);
+        joining.setStack(100);
+        finishHandByFoldingToWinner(g);
+
+        int nextUtg = g.computeNextUtgIdx();
+        g.startHand(10);
+
+        assertThat(nextUtg).isEqualTo(g.getCurrentPlayer()).isEqualTo(2);
+    }
+
+    @Test
     void headsUpButtonPostsSmallBlind() {
         GameState g = newGame2P();
 

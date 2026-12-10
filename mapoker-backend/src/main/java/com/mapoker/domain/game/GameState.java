@@ -483,11 +483,7 @@ public class GameState {
     }
 
     public boolean canStartHand() {
-        int eligible = 0;
-        for (Player p : players) {
-            if (p.getStack() > 0 && !p.isSittingOut()) eligible++;
-        }
-        return eligible >= 2;
+        return countPlayersWithChips() >= PokerConstants.MIN_PLAYERS;
     }
 
     // ---- private helpers ----
@@ -628,15 +624,20 @@ public class GameState {
      * ストラドル選択UIの表示用。3人未満の場合は -1 を返す。
      */
     public int computeNextUtgIdx() {
-        int eligible = 0;
-        for (Player p : players) {
-            if (p.getStack() > 0 && !p.isSittingOut()) eligible++;
-        }
-        if (eligible <= 2) return -1;
+        if (countPlayersWithChips() <= 2) return -1;
         int nextButton = nextActiveByStack(buttonIndex);
         int nextSB = nextActiveByStack(nextButton);
         int nextBB = nextActiveByStack(nextSB);
         return nextActiveByStack(nextBB);
+    }
+
+    private int countPlayersWithChips() {
+        // startHand clears sittingOut before selecting players for the new hand.
+        int count = 0;
+        for (Player p : players) {
+            if (p.getStack() > 0) count++;
+        }
+        return count;
     }
 
     private int nextActiveByStack(int from) {
@@ -645,7 +646,6 @@ public class GameState {
             int idx = (from + i) % n;
             Player p = players.get(idx);
             if (p.getStack() <= 0) continue;
-            if (p.isSittingOut()) continue;
             return idx;
         }
         return from;

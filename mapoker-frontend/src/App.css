@@ -919,6 +919,10 @@ button.icon-btn[data-label]:hover::after {
   color: var(--text-muted);
 }
 
+.lobby-screen .room-toggles .toggle-switch {
+  flex-direction: row;
+}
+
 /* =========================================
    LOBBY LAYOUT HELPERS
    ========================================= */

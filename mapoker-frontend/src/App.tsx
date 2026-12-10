@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMatch, useNavigate } from 'react-router-dom'
 import './App.css'
 import {
@@ -26,6 +26,16 @@ import { useGameConnection } from './hooks/useGameConnection'
 import { useLeaveRoom } from './hooks/useLeaveRoom'
 import { useProfileData } from './hooks/useProfileData'
 import { useTableSession } from './hooks/useTableSession'
+import { useTurnSound } from './hooks/useTurnSound'
+import {
+  clampVolume,
+  isTurnSoundReady,
+  loadTurnSoundSettings,
+  playTurnSound,
+  saveTurnSoundSettings,
+  unlockTurnSound,
+} from './turnSound'
+import type { TurnSoundSettings } from './turnSound'
 
 const NEXT_HAND_DELAY_MS = 7000
 const CARD_REVEAL_MS_PER_STREET = 1500
@@ -143,6 +153,37 @@ function App() {
     () => isMyTurn && game?.status === 'in_progress' && !isSpectator,
     [game?.status, isMyTurn, isSpectator]
   )
+
+  // ---- 手番通知音 ----
+  const [turnSound, setTurnSound] = useState<TurnSoundSettings>(loadTurnSoundSettings)
+  const updateTurnSound = useCallback((next: TurnSoundSettings) => {
+    setTurnSound(next)
+    saveTurnSoundSettings(next)
+  }, [])
+  const toggleTurnSound = useCallback(() => {
+    // クリックの中で AudioContext を解除する（自動再生制限の回避）
+    unlockTurnSound()
+    updateTurnSound({ ...turnSound, enabled: !turnSound.enabled })
+  }, [turnSound, updateTurnSound])
+  const changeTurnSoundVolume = useCallback(
+    (volume: number) => updateTurnSound({ ...turnSound, volume: clampVolume(volume) }),
+    [turnSound, updateTurnSound]
+  )
+  // 保存済みで有効の場合、最初の操作で AudioContext を解除する
+  useEffect(() => {
+    if (!turnSound.enabled) return
+    window.addEventListener('pointerdown', unlockTurnSound, { once: true })
+    return () => window.removeEventListener('pointerdown', unlockTurnSound)
+  }, [turnSound.enabled])
+  useTurnSound({
+    isMyTurn,
+    status: game?.status,
+    street: game?.street,
+    isSpectator,
+    enabled: turnSound.enabled,
+    ready: isTurnSoundReady({ hasGame: game !== null, mySeat }),
+    onPlay: () => playTurnSound(turnSound.volume),
+  })
 
   const winnerNames = useMemo(() => {
     if (!showdown) return ''
@@ -672,6 +713,10 @@ function App() {
           onSendAction={(type, amount) => void actions.sendAction(type, amount)}
           doStraddle={doStraddle}
           onToggleStraddle={actions.toggleStraddle}
+          turnSoundEnabled={turnSound.enabled}
+          turnSoundVolume={turnSound.volume}
+          onToggleTurnSound={toggleTurnSound}
+          onChangeTurnSoundVolume={changeTurnSoundVolume}
           table={table}
           onOfflineWin={(win) => void handleOfflineDeclare(win)}
         />

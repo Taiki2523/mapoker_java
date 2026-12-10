@@ -3,6 +3,7 @@ package com.mapoker;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
+import org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
@@ -15,7 +16,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * <p>認証を無効化したローカル開発モードで起動するには {@code SPRING_PROFILES_ACTIVE=local} を設定する。
  * PostgreSQL を使用する場合は {@code postgresql} プロファイルを追加する。
  */
-@SpringBootApplication
+@SpringBootApplication(exclude = UserDetailsServiceAutoConfiguration.class)
 @ConfigurationPropertiesScan
 @EnableScheduling
 public class MapokerApplication {

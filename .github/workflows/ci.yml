@@ -60,6 +60,9 @@ jobs:
       - name: Run frontend lint
         run: npm run lint
 
+      - name: Run frontend unit tests
+        run: npm test
+
   frontend-build:
     name: frontend-build
     runs-on: ubuntu-latest

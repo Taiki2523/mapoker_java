@@ -1,20 +1,27 @@
 package com.mapoker.interfaces.http;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mapoker.application.ports.UserRepository;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -27,7 +34,7 @@ class TableControllerIntegrationTest {
     private MockMvc mockMvc;
 
     @Autowired
-    private ObjectMapper objectMapper;
+    private JsonMapper objectMapper;
 
     @Autowired
     private UserRepository userRepository;
@@ -161,7 +168,7 @@ class TableControllerIntegrationTest {
         JsonNode tables = objectMapper.readTree(response);
         assertThat(tables.isArray()).isTrue();
         assertThat(tables.size()).isPositive();
-        assertThat(tables.findValuesAsText("name"))
+        assertThat(tables.findValuesAsString("name"))
                 .contains("Lobby Filter Public")
                 .doesNotContain("Lobby Filter Serious", "Lobby Filter Private");
     }
@@ -195,6 +202,89 @@ class TableControllerIntegrationTest {
                                 """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("invalid_request"));
+    }
+
+    @Test
+    void reportsMissingRouteAsNotFound() throws Exception {
+        mockMvc.perform(get("/v1/nonexistent"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("not_found"))
+                .andExpect(jsonPath("$.error.message").isString());
+    }
+
+    @Test
+    void preservesAllowHeaderForUnsupportedMethod() throws Exception {
+        mockMvc.perform(delete("/v1/tables"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(header().string(HttpHeaders.ALLOW, containsString("GET")))
+                .andExpect(header().string(HttpHeaders.ALLOW, containsString("POST")))
+                .andExpect(jsonPath("$.error.code").value("method_not_allowed"));
+    }
+
+    @Test
+    void preservesSupportedMediaTypesForUnsupportedContentType() throws Exception {
+        mockMvc.perform(post("/v1/tables").contentType(MediaType.TEXT_PLAIN).content("{}"))
+                .andExpect(status().isUnsupportedMediaType())
+                .andExpect(header().string(HttpHeaders.ACCEPT, containsString(MediaType.APPLICATION_JSON_VALUE)))
+                .andExpect(jsonPath("$.error.code").value("unsupported_media_type"));
+    }
+
+    @Test
+    void reportsQueryTypeMismatchAsBadRequest() throws Exception {
+        mockMvc.perform(get("/v1/games/unused").param("viewer_index", "invalid"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("invalid_request"));
+    }
+
+    @Test
+    void reportsMissingRequiredMultipartParameterAsBadRequest() throws Exception {
+        mockMvc.perform(multipart("/v1/auth/me/avatar"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("invalid_request"));
+    }
+
+    @Test
+    void reportsUnsupportedAcceptAsNotAcceptable() throws Exception {
+        mockMvc.perform(get("/v1/tables").accept(MediaType.IMAGE_PNG))
+                .andExpect(status().isNotAcceptable())
+                .andExpect(jsonPath("$.error.code").value("not_acceptable"));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            /v1/tables/unused/leave | {"seat_index":1.7}
+            /v1/tables/unused/leave | {"seat_index":-0.5}
+            /v1/tables/unused/join | {"name":"alice","buy_in":100.9}
+            /v1/games/unused/actions | {"player_index":0,"action":{"type":"bet","amount":30.7}}
+            """)
+    void rejectsFractionalJsonIntegers(String path, String body) throws Exception {
+        mockMvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("invalid_request"))
+                .andExpect(jsonPath("$.error.message").value("malformed request body"));
+    }
+
+    @Test
+    void acceptsIntegerBuyInAndSeatIndex() throws Exception {
+        String tableId = createTable();
+        String response = mockMvc.perform(post("/v1/tables/{id}/join", tableId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"alice","buy_in":200}
+                                """))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        int seatIndex = objectMapper.readTree(response).get("assigned_seat_index").asInt();
+
+        mockMvc.perform(post("/v1/tables/{id}/leave", tableId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"seat_index":%d}
+                                """.formatted(seatIndex)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.members").isEmpty());
     }
 
     private String createTable() throws Exception {

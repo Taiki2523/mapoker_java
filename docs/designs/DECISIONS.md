@@ -123,3 +123,7 @@
   - GitHub Actions 整備前は required status checks を有効化しない
   - GitHub Actions 整備後は `backend-test`, `frontend-lint`, `frontend-build` を `main` / `develop` の必須チェックにする
   - 対応する実行コマンドは `mapoker-backend` の `./mvnw test`、`mapoker-frontend` の `npm run lint`、`mapoker-frontend` の `npm run build` とする
+
+## 2026-12-10
+
+- HTTP API とアプリケーション起動基盤を Spring Boot 4.x へ移行することを決定した。Spring Framework 6.2 系に公開済みの脆弱性があり、OSS の修正版が 7.0.9 以降（Spring Boot 4 系）のみのため。

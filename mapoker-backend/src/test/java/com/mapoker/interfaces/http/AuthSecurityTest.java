@@ -1,6 +1,5 @@
 package com.mapoker.interfaces.http;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.mapoker.application.auth.GoogleAuthService;
 import com.mapoker.application.auth.User;
 import com.mapoker.application.auth.UserService;
@@ -11,7 +10,7 @@ import com.mapoker.infrastructure.config.SecurityConfig;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
@@ -35,6 +34,7 @@ import org.springframework.web.socket.WebSocketHandler;
 import java.util.HashMap;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.time.LocalDateTime;
 
@@ -49,7 +49,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @EnableConfigurationProperties(CorsProperties.class)
 class AuthSecurityTest {
     @Autowired MockMvc mvc;
-    @Autowired ObjectMapper mapper;
+    @Autowired JsonMapper mapper;
     @MockitoBean UserService users;
     @MockitoBean GoogleAuthService google;
     @MockitoBean UserTableHistoryService history;

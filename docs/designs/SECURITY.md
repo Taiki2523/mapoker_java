@@ -2,6 +2,24 @@
 
 確認日: 2026-10-24（日本時間）。本番環境への反映はまだ行っていない。
 
+## 2026-12-10: Spring Boot 4 系への移行
+
+- Spring Boot を 3.5.16 から 4.1.3 へ更新した（Spring Framework 7.0.11、Spring Security 7.1.3、Tomcat 11.0.27、Jackson 3.1.8、Flyway 12.4.0）。Java 21 は維持。
+- Spring Framework 6.2 系の公開済みの脆弱性（CVE-2026-47884、CVE-2026-47890、CVE-2026-59281）は、OSS の修正版が 7.0.9 以降のみのため、基盤の更新で解消した。`.trivyignore.yaml` の例外 2 件は削除した（例外なし）。
+- `pom.xml` の個別の固定は、BOM が同一以上の Jackson（2 系の固定は 3 系の BOM と不整合）、Tomcat（10.1 の固定は Tomcat 11 と不整合）、PostgreSQL JDBC、Log4j 2 を削除し、BOM が管理しない Guava（33.7.2-jre）は維持した。
+- 評価の差: Trivy は CVE-2026-47884 と CVE-2026-47890 をいずれも CRITICAL と判定した。Spring の公式評価はそれぞれ Medium と Low。本アプリへの影響は限定的と評価し、移行まで期限付きの例外を適用していた。移行で解消し、例外を削除した。
+- 検査（Trivy 0.76.1 の固定イメージ、`rootfs --scanners vuln`、ビルドした `app.jar`）:
+
+| 対象 | 移行前（A のコミット） | 移行後 |
+|---|---:|---:|
+| backend の Java 依存 | 3 件（`spring-webmvc` 6.2.19 の 2 件、`spring-web` 6.2.19 の 1 件） | 0 件 |
+
+- バックエンド実行イメージの検査は 2026-12-10 の CI（head `aaa357a`、結論 `success`）で確認した。`security-backend` レポートでは Trivy 0.76.1 の全 Severity で Alpine 3.24.4 の OS パッケージの指摘が 0 件、Java 依存の指摘が 0 件だった。残る指摘はない。[CI run 48523661619](https://github.com/Taiki2523/mapoker_java/actions/runs/48523661619)
+- 互換性の確認: テスト 282 件が全件成功（DB テストを含む）。旧版が適用した PostgreSQL に新版を起動し、Flyway の履歴 17 行とチェックサムが同一であることを確認した（`repair` は不要）。
+- Boot 4 で自動構成クラスのパッケージが変わった。`local` プロファイルの除外指定は旧クラス名のままだと黙って無視されるため、新クラス名に更新した。
+- Google 認証は 2026-12-10 にローカルの本番相当構成（`postgresql,production`）で、2 アカウントの実際の Google ID トークンを使い、ログイン・ログアウト・再ログインの挙動が移行前後で一致することを確認した（T022 の記録）。本番環境への反映は未実施。
+- モックテストでは、検証器に渡す audience の設定と、検証結果に応じたアプリ側の受理・拒否および利用者情報の取り出しを確認した。署名・期限・audience の判定は第三者ライブラリが担う。異常トークンを使った実地確認は未実施。
+
 ## 今回の変更
 
 - Java 21を維持し、Spring Bootを3.5.13から3.5.16へ更新。
@@ -34,20 +52,18 @@ Trivy 0.76.1を以下のイメージdigestで実行した。
 |---|---:|---:|
 | npm依存（開発依存を含む） | 17件（High 12、Moderate 4、Low 1） | 0件 |
 | 既存backendイメージのOS部品 | 106件 | 0件 |
-| backendイメージのJava依存 | 66件 | 2件（下記の未使用機能） |
+| backendイメージのJava依存 | 66件 | 2件（下記参照） |
 | frontend実行イメージ | 更新前未計測 | 0件 |
 | 最新PostgreSQL 16公式イメージ | gosuに61件 | 派生イメージで0件 |
 
 件数はパッケージと脆弱性の組み合わせの数で、重複しないCVE件数ではない。修正版を含む検査用イメージのタグは`mapoker-security-{backend,frontend,database}:review`。元イメージ・稼働コンテナは更新していない。
 
-## Springに残る2件の評価
+## Springに残っていた2件の評価（解消済み）
 
-生のスキャン結果には2件とも残す。`.trivyignore.yaml`は特定バージョンのJARパスに限定し、2026-11-24までの期限を設定したCI判定用の例外である。
+2026-10-24 の更新後、生のスキャン結果に次の 2 件が残り、2026-12-09 にリポジトリ所有者が承認した期限付きの例外（再評価期限 2027-03-31）を置いていた。2026-12-10 の Spring Boot 4 系への移行で解消し、例外は削除した。
 
-- [CVE-2026-47884](https://spring.io/security/cve-2026-47884/): XsltViewと暗黙のview名による画面描画が前提。本アプリはJSON REST APIで、該当のView設定・描画処理を使用しない。
-- [CVE-2026-47890](https://spring.io/security/cve-2026-47890/): SSEでview fragmentを描画することが前提。本アプリはSTOMP WebSocketを使い、SSE/view fragmentを使用しない。
-
-上記の機能を追加する場合、期限前でも例外を再評価する。公式情報上、6.2系の修正版はEnterprise Support、OSS修正版は7.0.9以降である。Spring Boot 4への移行は別途互換性検証を伴うため、今回のパッチ更新には含めない。
+- Spring の公式評価は Medium。[CVE-2026-47884](https://spring.io/security/cve-2026-47884/)
+- Spring の公式評価は Low。[CVE-2026-47890](https://spring.io/security/cve-2026-47890/)
 
 ## 検証
 
