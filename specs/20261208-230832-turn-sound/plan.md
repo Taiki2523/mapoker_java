@@ -6,7 +6,7 @@
 
 ## Summary
 
-フロントエンドのみの変更。既存の `isMyTurn`（`current_player === mySeat`）、`game.status`、観戦フラグ、API の `game.street` を使い、通知対象に変わった時と、通知対象のままストリートが変わった時に短い通知音を 1 回鳴らす。音は Web Audio API で合成し（音源ファイルを持たない）、有効/無効と音量は `localStorage` に保存する。判定ロジックは副作用のない純関数に切り出し、ユニットテストで検証する。バックエンド・API・DB は変更しない。
+フロントエンドのみの変更。既存の `isMyTurn`（`current_player === mySeat`）、`game.status`、観戦フラグ、API の `game.street` を使い、通知対象に変わった時と、通知対象のまま未観測のストリートを取得した時に短い通知音を 1 回鳴らす。音は Web Audio API で合成し（音源ファイルを持たない）、有効/無効と音量は `localStorage` に保存する。判定ロジックは副作用のない純関数に切り出し、ユニットテストで検証する。バックエンド・API・DB は変更しない。
 
 ## Technical Context
 
@@ -16,7 +16,7 @@
 
 **Storage**: ブラウザ `localStorage`（`mapoker_turn_sound`: `{enabled, volume}`）。サーバー保存なし
 
-**Testing**: Vitest（純関数 `shouldPlayTurnSound` と設定の読み書き）。`npm run lint`、`npm run build`、手動確認（quickstart.md）
+**Testing**: Vitest（純関数 `observeTurnSound` と設定の読み書き）。`npm run lint`、`npm run build`、手動確認（quickstart.md）
 
 **Target Platform**: モダンブラウザ（Chrome / Safari / Firefox）。モバイル Safari の自動再生制限を考慮
 
@@ -32,7 +32,7 @@
 
 | 原則 | 判定 | 根拠 |
 |---|---|---|
-| I. ゲームロジックはバックエンドのみ | 適合 | 判定入力は API 由来の `current_player` / `status` / `game.street`。新たな進行判定を作らない（純関数は「前回値と今回値の比較」のみ） |
+| I. ゲームロジックはバックエンドのみ | 適合 | 判定入力は API 由来の `current_player` / `status` / `game.street`。新たな進行判定を作らない（純関数は通知対象が続く間に観測した値との照合のみ） |
 | II. ドメイン層は非依存 | 適合（対象外） | バックエンド変更なし |
 | III. テストで守る | 適合 | 判定関数に Vitest。バックエンドの JaCoCo 85% は影響なし |
 | IV. Flyway 追記のみ | 適合（対象外） | DB 変更なし |
@@ -60,7 +60,7 @@ specs/20261208-230832-turn-sound/
 
 ```text
 mapoker-frontend/src/
-├── turnSound.ts                 # 新規: shouldPlayTurnSound（純関数）、設定の load/save、playTurnSound（Web Audio）
+├── turnSound.ts                 # 新規: observeTurnSound（純関数）、設定の load/save、playTurnSound（Web Audio）
 ├── turnSound.test.ts            # 新規: Vitest
 ├── hooks/useTurnSound.ts        # 新規: isMyTurn の変化を監視して再生。初回観測では鳴らさない
 ├── App.tsx                      # 変更: useTurnSound を呼び、設定 state を GameScreen に渡す

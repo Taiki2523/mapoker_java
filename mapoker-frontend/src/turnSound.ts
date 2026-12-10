@@ -11,17 +11,28 @@ export function isTurnSoundActive(args: { isMyTurn: boolean; status: string | un
   return args.isMyTurn && args.status === 'in_progress' && !args.isSpectator
 }
 
-/** 通知対象になった時、または対象のままストリートが変わった時に true */
-export function shouldPlayTurnSound(args: {
-  initialized: boolean
-  prevActive: boolean
-  active: boolean
-  enabled: boolean
-  prevStreet: string | undefined
-  street: string | undefined
-}): boolean {
-  const streetChanged = args.prevStreet !== undefined && args.street !== undefined && args.prevStreet !== args.street
-  return args.initialized && args.enabled && args.active && (!args.prevActive || streetChanged)
+// null は未初期化。seenStreets が null なら通知対象外。
+export type TurnSoundObservation = { seenStreets: readonly string[] | null } | null
+
+export function observeTurnSound(
+  previous: TurnSoundObservation,
+  { ready, active, enabled, street }: {
+    ready: boolean
+    active: boolean
+    enabled: boolean
+    street: string | undefined
+  },
+): { next: TurnSoundObservation; shouldPlay: boolean } {
+  if (!ready) return { next: null, shouldPlay: false }
+  if (!active) return { next: { seenStreets: null }, shouldPlay: false }
+
+  const seenStreets = previous?.seenStreets ?? []
+  const isNewStreet = street !== undefined && !seenStreets.includes(street)
+  return {
+    next: { seenStreets: isNewStreet ? [...seenStreets, street] : seenStreets },
+    shouldPlay: enabled && previous !== null
+      && (previous.seenStreets === null || (seenStreets.length > 0 && isNewStreet)),
+  }
 }
 
 /** 最初の観測を「記録のみ」にできる状態か。game と自席の両方が確定するまで待つ */
