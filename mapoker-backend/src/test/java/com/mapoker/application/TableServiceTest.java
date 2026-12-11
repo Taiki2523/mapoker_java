@@ -78,6 +78,8 @@ class TableServiceTest {
     private TableQueryService queryService;
     private TableMembershipService membershipService;
     private TableLifecycleService lifecycleService;
+    private GameLifecycleService gameLifecycleService;
+    private GameReadService gameReadService;
 
     private static final GameProperties GAME_PROPS =
             new GameProperties(OddChipRule.LOW_INDEX, "Player");
@@ -112,6 +114,8 @@ class TableServiceTest {
         membershipService = new TableMembershipService(store, queryService, eventPublisher, gameLifecycle,
                 gameRead, GAME_PROPS, walletProvider, userTableHistoryService);
         lifecycleService = new TableLifecycleService(store, queryService, gameLifecycle, gameRead, GAME_PROPS, WALLET_PROPS);
+        gameLifecycleService = gameLifecycle;
+        gameReadService = gameRead;
     }
 
     // -----------------------------------------------------------------------
@@ -448,5 +452,34 @@ class TableServiceTest {
         var fetched = queryService.getTable(created.id());
         assertThat(fetched.id()).isEqualTo(created.id());
         assertThat(fetched.name()).isEqualTo(created.name());
+    }
+
+    // -----------------------------------------------------------------------
+    // 単体ゲーム（POST /v1/games）— #122
+    // -----------------------------------------------------------------------
+
+    @Test
+    void startHandOnStandaloneGameDealsBlindsAndHoleCards() {
+        var game = gameLifecycleService.createGame(
+                List.of(new GameLifecycleService.PlayerInput("a", 100), new GameLifecycleService.PlayerInput("b", 100)),
+                0, 10, 1L, OddChipRule.LOW_INDEX);
+
+        var started = lifecycleService.startHand(game.getId(), 10);
+
+        assertThat(started.getPot()).isEqualTo(15);
+        assertThat(started.getPlayers().get(0).getHole()[0]).isNotNull();
+    }
+
+    @Test
+    void startHandOnStandaloneGameIsIdempotentOnceDealt() {
+        var game = gameLifecycleService.createGame(
+                List.of(new GameLifecycleService.PlayerInput("a", 100), new GameLifecycleService.PlayerInput("b", 100)),
+                0, 10, 1L, OddChipRule.LOW_INDEX);
+        lifecycleService.startHand(game.getId(), 10);
+        int pot = gameReadService.getGame(game.getId()).getPot();
+
+        lifecycleService.startHand(game.getId(), 10);
+
+        assertThat(gameReadService.getGame(game.getId()).getPot()).isEqualTo(pot);
     }
 }

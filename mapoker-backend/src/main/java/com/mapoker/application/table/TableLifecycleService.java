@@ -134,6 +134,13 @@ public class TableLifecycleService {
     public GameState startHand(String tableId, int bigBlind, boolean doStraddle) {
         synchronized (store.lock(tableId)) {
             GameState current = gameRead.getGame(tableId);
+            if (!store.tables.containsKey(tableId)) {
+                // テーブルを持たない単体ゲーム（POST /v1/games）。作成直後は in_progress だがハンド未配布（pot == 0）。
+                if (current.getStatus() == GameStatus.IN_PROGRESS && current.getPot() > 0) {
+                    return current;
+                }
+                return gameService.startHand(tableId, bigBlind, doStraddle, false);
+            }
             if (current.getStatus() == GameStatus.IN_PROGRESS) {
                 return current;
             }
