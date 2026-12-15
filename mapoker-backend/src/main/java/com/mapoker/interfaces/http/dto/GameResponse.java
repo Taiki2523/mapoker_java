@@ -124,16 +124,17 @@ public record GameResponse(
         List<PlayerResponse> playerResponses = new ArrayList<>();
         boolean showAll = g.getStatus() == GameStatus.SHOWDOWN
                 || (g.getStatus() == GameStatus.FINISHED && !g.isFoldWin());
+        boolean showAllIn = g.getStatus() == GameStatus.IN_PROGRESS && bettingClosedByAllIn(g);
 
         for (int i = 0; i < g.getPlayers().size(); i++) {
             Player p = g.getPlayers().get(i);
             List<Card> hole = null;
-            boolean showThisPlayer = showAll
-                    || (p.isAllIn() && !p.isFolded());
-            if (showThisPlayer && p.getHole() != null && p.getHole()[0] != null) {
-                hole = Arrays.asList(p.getHole());
-            } else if (!spectator && viewerIndex != null && viewerIndex == i) {
+            boolean publicCards = !p.isFolded() && (showAll || (showAllIn && p.isAllIn()));
+            boolean ownCards = !spectator && viewerIndex != null && viewerIndex == i;
+            if (ownCards) {
                 hole = p.getHole() != null ? Arrays.asList(p.getHole()) : List.of();
+            } else if (publicCards && p.getHole() != null && p.getHole().length > 0 && p.getHole()[0] != null) {
+                hole = Arrays.asList(p.getHole());
             }
             playerResponses.add(new PlayerResponse(
                     p.getId(), p.getStack(), p.getContributed(),
@@ -171,5 +172,18 @@ public record GameResponse(
                 canStartHand, viewerMembershipActive, canRebuy, showdownDto,
                 g.getAnte(), g.isStraddleEnabled(), g.getStraddleIdx(), g.computeNextUtgIdx(),
                 g.getShowdownDeclarations().isEmpty() ? null : g.getShowdownDeclarations());
+    }
+
+    /**
+     * オールインにより、以降はベットが起き得ない状態かどうかを返します。
+     *
+     * <p>行動できるプレイヤーがいない、または行動できる 1 人が現在のベットに届いている場合に真です。
+     */
+    private static boolean bettingClosedByAllIn(GameState g) {
+        List<Player> actors = g.getPlayers().stream()
+                .filter(p -> !p.isFolded() && !p.isAllIn() && !p.isSittingOut())
+                .toList();
+        if (actors.isEmpty()) return true;
+        return actors.size() == 1 && actors.get(0).getContributed() >= g.getCurrentBet();
     }
 }
