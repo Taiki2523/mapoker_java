@@ -3,6 +3,7 @@ package com.mapoker.infrastructure.messaging;
 import com.mapoker.application.auth.UserService;
 import com.mapoker.application.table.TableMembershipService;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.EventListener;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
@@ -24,20 +25,35 @@ import java.util.concurrent.ScheduledFuture;
 @Component
 public class WebSocketEventListener {
 
-    private static final long DISCONNECT_GRACE_MS = 30_000;
+    private static final long DEFAULT_DISCONNECT_GRACE_MS = 30_000;
 
-    private record TableSubscription(String tableId, String username, String publicId) {}
+    private record TableSubscription(String tableId, String username, String publicId) {
+
+        /** 同じ利用者が同じテーブルを購読していることを表すキー（セッション ID に依存しない）。 */
+        String memberKey() {
+            return tableId + "/" + publicId;
+        }
+    }
 
     private final Map<String, TableSubscription> sessionToTable = new ConcurrentHashMap<>();
-    /** sessionId → pending leave task */
+    /** テーブル・利用者（memberKey）→ 保留中の退席タスク */
     private final Map<String, ScheduledFuture<?>> pendingLeaves = new ConcurrentHashMap<>();
 
     private final ObjectProvider<TableMembershipService> tableServiceProvider;
     private final ObjectProvider<UserService> userServiceProvider;
     private final ThreadPoolTaskScheduler scheduler;
+    private final long disconnectGraceMs;
 
+    @Autowired
     public WebSocketEventListener(ObjectProvider<TableMembershipService> tableServiceProvider,
                                   ObjectProvider<UserService> userServiceProvider) {
+        this(tableServiceProvider, userServiceProvider, DEFAULT_DISCONNECT_GRACE_MS);
+    }
+
+    WebSocketEventListener(ObjectProvider<TableMembershipService> tableServiceProvider,
+                           ObjectProvider<UserService> userServiceProvider,
+                           long disconnectGraceMs) {
+        this.disconnectGraceMs = disconnectGraceMs;
         this.tableServiceProvider = tableServiceProvider;
         this.userServiceProvider = userServiceProvider;
         this.scheduler = new ThreadPoolTaskScheduler();
@@ -77,15 +93,16 @@ public class WebSocketEventListener {
             return;
         }
 
-        sessionToTable.put(sessionId, new TableSubscription(tableId, username, principalName));
+        TableSubscription subscription = new TableSubscription(tableId, username, principalName);
+        sessionToTable.put(sessionId, subscription);
 
-        // 再接続: 保留中の退席をキャンセル
-        ScheduledFuture<?> pending = pendingLeaves.remove(sessionId);
+        // 再接続: 同じ利用者・テーブルの保留中の退席をキャンセル（セッション ID は再接続で変わる）
+        ScheduledFuture<?> pending = pendingLeaves.remove(subscription.memberKey());
         if (pending != null) pending.cancel(false);
     }
 
     /**
-     * WebSocket 切断を検知し、{@value DISCONNECT_GRACE_MS}ms 後に自動退席を実行します。
+     * WebSocket 切断を検知し、猶予時間後に自動退席を実行します。
      */
     @EventListener
     public void handleDisconnect(SessionDisconnectEvent event) {
@@ -93,19 +110,25 @@ public class WebSocketEventListener {
         String sessionId = accessor.getSessionId();
         if (sessionId == null) return;
 
-        TableSubscription subscription = sessionToTable.get(sessionId);
+        TableSubscription subscription = sessionToTable.remove(sessionId);
         if (subscription == null) return;
 
+        String memberKey = subscription.memberKey();
+        // 同じ利用者が別のセッション（別タブなど）で購読中なら退席させない
+        boolean otherSessionActive = sessionToTable.values().stream()
+                .anyMatch(other -> other.memberKey().equals(memberKey));
+        if (otherSessionActive) return;
+
         ScheduledFuture<?> task = scheduler.schedule(() -> {
-            sessionToTable.remove(sessionId);
-            pendingLeaves.remove(sessionId);
+            pendingLeaves.remove(memberKey);
             TableMembershipService tableService = tableServiceProvider.getIfAvailable();
             if (tableService == null) return;
             try {
                 tableService.leave(subscription.tableId(), subscription.username(), null, subscription.publicId());
             } catch (Exception ignored) {}
-        }, Instant.now().plusMillis(DISCONNECT_GRACE_MS));
+        }, Instant.now().plusMillis(disconnectGraceMs));
 
-        pendingLeaves.put(sessionId, task);
+        ScheduledFuture<?> previous = pendingLeaves.put(memberKey, task);
+        if (previous != null) previous.cancel(false);
     }
 }
