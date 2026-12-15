@@ -78,7 +78,7 @@ docs/designs/API.md, docs/specs/table-play.md # 変更: 契約と振る舞いを
 ## 決定事項
 
 1. **評価関数**: `HandEvaluator.eval7` は 7 枚固定でフロップ（5 枚）・ターン（6 枚）に使えない。5〜7 枚を受ける `evalBest` を追加し、`eval7` の組み合わせ列挙を共通化する。
-2. **値の形**: `current_hand` は 1 つの JSON オブジェクト。フロップ以降は `{rank, kickers}`（`best_hand` と同形）、プリフロップは `{kind, ranks}`。使わない側の項目は出力しない。`ranks` と `kickers` は既存の `Rank` と同じ数値表現。
+2. **値の形**: `current_hand` は 1 つの JSON オブジェクト。フロップ以降は `{rank, kickers}`（`best_hand` と同形）、プリフロップは `{kind, ranks}`。使わない側の項目は出力しない。`ranks` と `kickers` は既存の `Rank` と同じ 1 文字コード（`A`、`T` など）で、数値ではない。
 3. **配信の追加**: 現状、本人宛ホールカード通知はハンド開始時だけ送られる。`current_hand` はストリートが進むたびに変わるため、`GameActionService` の状態配信のたびに本人宛通知も送る（通知にはホールカードと `current_hand` を入れる）。フォールド・ショーダウン後は `current_hand` が `null` の通知になり、画面側の値が消える。
 4. **フロントの保持**: 全員向け更新は他人の `current_hand` を持たない。既存のホールカード保持と同じ方式で、本人の直前の `current_hand` を引き継ぎ、本人宛通知で上書きする。
 5. **オフライン卓**: 役名表示がないため、フロントは `null` を渡し続ける。API の挙動は変えない（`viewer_index` 未指定と同じ扱い）。

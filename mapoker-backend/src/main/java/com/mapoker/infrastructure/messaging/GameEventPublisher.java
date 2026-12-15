@@ -3,6 +3,7 @@ package com.mapoker.infrastructure.messaging;
 import com.mapoker.application.table.TableMemberRecord;
 import com.mapoker.application.table.TableQueryService;
 import com.mapoker.domain.card.Card;
+import com.mapoker.domain.hand.CurrentHand;
 import com.mapoker.domain.game.GameState;
 import com.mapoker.interfaces.http.dto.GameResponse;
 import com.mapoker.interfaces.http.dto.TableResponse;
@@ -53,7 +54,9 @@ public class GameEventPublisher {
 
     public void publishHoleCards(String tableId, GameState state) {
         try {
-            List<TableMemberRecord> members = tableQueryServiceProvider.getObject().getMembers(tableId);
+            TableQueryService qs = tableQueryServiceProvider.getObject();
+            List<TableMemberRecord> members = qs.getMembers(tableId);
+            boolean offline = isOffline(qs, tableId);
             for (TableMemberRecord member : members) {
                 if (member.seatIndex() < 0 || member.seatIndex() >= state.getPlayers().size()) {
                     continue;
@@ -65,14 +68,26 @@ public class GameEventPublisher {
                         .filter(Objects::nonNull)
                         .toList();
                 if (member.publicId() == null) continue;
+                CurrentHand currentHand = offline
+                        ? null
+                        : state.currentHandOf(member.seatIndex()).orElse(null);
                 messaging.convertAndSendToUser(
                         member.publicId(),
                         "/queue/hole-cards",
-                        new HoleCardsPayload(tableId, member.seatIndex(), hole)
+                        new HoleCardsPayload(tableId, member.seatIndex(), hole, currentHand)
                 );
             }
         } catch (RuntimeException ignored) {
             // Skip user-specific delivery if table/members cannot be resolved.
+        }
+    }
+
+    private static boolean isOffline(TableQueryService qs, String tableId) {
+        try {
+            var table = qs.getTable(tableId);
+            return table != null && "offline".equals(table.gameType());
+        } catch (RuntimeException e) {
+            return false;
         }
     }
 

@@ -4,8 +4,7 @@ import './App.css'
 import {
   apiLogout, apiDeclareShowdown, createTable, fetchMe, fetchVersion, joinTable, leaveTable, seatOffline,
 } from './api'
-import { t } from './i18n'
-import { bestHandName } from './handEval'
+import { hasTranslation, t } from './i18n'
 import { mapMembers } from './utils'
 import type {
   AuthUser, BetPreset, CreateGameConfig, GameState, RoomMember, RoomMemberApi,
@@ -139,9 +138,15 @@ function App() {
 
   const myHandName = useMemo(() => {
     if (mySeat === null || !game) return null
-    const hole = (game.players[mySeat]?.hole ?? []).filter((c) => c && c !== '--')
-    if (hole.length < 2) return null
-    return bestHandName(hole, (game.community ?? []).filter((c) => c && c !== '--'))
+    const hand = game.players[mySeat]?.current_hand
+    if (!hand) return null
+    if (hand.rank) return hasTranslation(hand.rank) ? t(hand.rank) : null
+    if (hand.kind && hand.ranks && hand.ranks.length === 2) {
+      const key = hand.kind === 'pocket_pair' ? 'handPocketPair'
+        : hand.kind === 'suited' ? 'handSuited' : 'handOffsuit'
+      return t(key, { high: hand.ranks[0], low: hand.ranks[1] })
+    }
+    return null
   }, [game, mySeat])
 
   const isMyTurn = useMemo(() => {

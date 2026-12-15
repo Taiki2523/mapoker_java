@@ -7,13 +7,13 @@
 フロップ以降（`best_hand` と同形）:
 
 ```json
-{ "rank": "OnePair", "kickers": [14, 10, 8, 5] }
+{ "rank": "OnePair", "kickers": ["A", "T", "8", "5"] }
 ```
 
 プリフロップ:
 
 ```json
-{ "kind": "suited", "ranks": [14, 13] }
+{ "kind": "suited", "ranks": ["A", "K"] }
 ```
 
 `kind` は `pocket_pair` / `suited` / `offsuit`。`pocket_pair` の `ranks` は同じ値が 2 つ並ぶ。
@@ -27,7 +27,7 @@
   "tableId": "uuid",
   "seatIndex": 1,
   "hole": ["AS", "KH"],
-  "current_hand": { "kind": "offsuit", "ranks": [14, 13] }
+  "current_hand": { "kind": "offsuit", "ranks": ["A", "K"] }
 }
 ```
 
