@@ -61,16 +61,55 @@ public class GameActionService {
         ActionRecord record = new ActionRecord(
                 gameRepository.findActionsByGameId(id).size() + 1,
                 playerIndex, type, amount);
-        gameRepository.update(id, state, record);
+        if (state.getStatus() == GameStatus.SHOWDOWN && !isOfflineTable(id)) {
+            // オンライン卓は最後のアクションと同じ処理で解決し、状態・スタック・アクション記録を一度に確定する
+            ShowdownResult result = state.resolveShowdown();
+            state.applyPayouts(result.payouts());
+            List<ActionRecord> records = new ArrayList<>();
+            records.add(record);
+            records.addAll(showdownRecords(record.seq() + 1, result));
+            gameRepository.update(id, state, records);
+        } else {
+            gameRepository.update(id, state, record);
+        }
         publishGame(id, state, streetRevealedAt);
         recordHandHistoryIfFinished(id, state);
-        if (state.isFoldWin()) {
+        if (state.getStatus() == GameStatus.FINISHED) {
             TableMembershipService membership = tableMembershipProvider.getIfAvailable();
             if (membership != null) {
                 membership.processPendingLeaves(id);
             }
         }
         return state;
+    }
+
+    /** オフライン卓かどうか。テーブル情報がない（ゲーム単体）場合は false。 */
+    private boolean isOfflineTable(String id) {
+        TableQueryService qs = tableQueryProvider.getIfAvailable();
+        if (qs == null) return false;
+        try {
+            return "offline".equals(qs.getTable(id).gameType());
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** ショーダウン結果（勝者・配当）をアクション履歴の行にする。 */
+    private static List<ActionRecord> showdownRecords(int startSeq, ShowdownResult result) {
+        List<ActionRecord> rows = new ArrayList<>();
+        int seq = startSeq;
+        boolean isFoldWin = result.bestHand() == null || result.bestHand().rank() == null;
+        String handLabel = isFoldWin ? "fold_win" : result.bestHand().rank().getLabel();
+        for (int winnerIdx : result.winnerIndexes()) {
+            rows.add(new ActionRecord(seq++, winnerIdx, ActionType.SHOWDOWN, 0, handLabel));
+        }
+        List<Integer> payouts = result.payouts();
+        for (int i = 0; i < payouts.size(); i++) {
+            if (payouts.get(i) > 0) {
+                rows.add(new ActionRecord(seq++, i, ActionType.PAYOUT, payouts.get(i), null));
+            }
+        }
+        return rows;
     }
 
     /**
@@ -144,31 +183,30 @@ public class GameActionService {
         return result;
     }
 
+    /**
+     * ショーダウンを解決します。
+     *
+     * <p>すでに解決済み（{@code finished} で結果あり）の場合は、状態を変えずに確定済みの結果を返します。
+     * オンライン卓は最後のアクションで自動解決されるため、通常は デプロイ前に {@code showdown} で
+     * 止まったハンドの救済や、{@code curl} 利用者の互換のために使われます。
+     *
+     * @param id ゲーム ID
+     * @return ショーダウン結果
+     */
     public ShowdownResult resolveShowdown(String id) {
         GameState state = readService.getGame(id);
+        if (state.getStatus() == GameStatus.FINISHED && state.getLastShowdown() != null) {
+            return state.getLastShowdown();
+        }
         ShowdownResult result = state.resolveShowdown();
         state.applyPayouts(result.payouts());
-        gameRepository.update(id, state);
 
         List<ActionRecord> existing = gameRepository.findActionsByGameId(id);
         boolean alreadyRecorded = existing.stream()
                 .anyMatch(a -> a.actionType() == ActionType.SHOWDOWN || a.actionType() == ActionType.PAYOUT);
-        if (!alreadyRecorded) {
-            int nextSeq = existing.size() + 1;
-            boolean isFoldWin = result.bestHand() == null || result.bestHand().rank() == null;
-            String handLabel = isFoldWin ? "fold_win" : result.bestHand().rank().getLabel();
-            for (int winnerIdx : result.winnerIndexes()) {
-                gameRepository.appendAction(id, new ActionRecord(nextSeq++, winnerIdx,
-                        ActionType.SHOWDOWN, 0, handLabel));
-            }
-            List<Integer> payouts = result.payouts();
-            for (int i = 0; i < payouts.size(); i++) {
-                if (payouts.get(i) > 0) {
-                    gameRepository.appendAction(id, new ActionRecord(nextSeq++, i,
-                            ActionType.PAYOUT, payouts.get(i), null));
-                }
-            }
-        }
+        gameRepository.update(id, state, alreadyRecorded
+                ? List.of()
+                : showdownRecords(existing.size() + 1, result));
 
         recordHandHistoryIfFinished(id, state);
         TableMembershipService membership = tableMembershipProvider.getIfAvailable();

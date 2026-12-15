@@ -372,6 +372,8 @@ DB にはメールアドレスを保存しない（`sub` claim のみ使用）�
 
 `bet` / `raise` の `amount` は raise-to 合計額。`call` は `amount=0` で auto-call。
 
+オンライン卓では、ショーダウンに進む最後のアクションの応答が、解決後の `status: "finished"` で、`last_showdown`（勝者・最強ハンド・配当）と配当後のスタックを含む。`status: "showdown"` は返らない（オフライン卓は従来どおり `showdown` で止まる）。
+
 ### アクション一覧
 
 `GET /v1/games/{id}/actions`
@@ -388,7 +390,7 @@ DB にはメールアドレスを保存しない（`sub` claim のみ使用）�
 
 `POST /v1/games/{id}/showdown`
 
-- **リングゲーム**: body なし → サーバーがホールカードを評価して勝者を決定
+- **リングゲーム**: オンライン卓は最後のアクション（`POST /actions`）の処理の中でサーバーが自動で解決するため、通常は呼ぶ必要がない。呼んだ場合、`finished` なら何も変えず確定済みの結果を返す（冪等）。デプロイ前に `showdown` で止まったハンドは、この呼び出しで解決できる。body なし
 - **オフライン（手動宣言済み）**: `{ "declared_winners": [0, 2] }` を渡すと `HandEvaluator` をスキップしてそのまま分配
 
 リクエスト（オフライン用、省略可）:
@@ -614,6 +616,8 @@ DB にはメールアドレスを保存しない（`sub` claim のみ使用）�
 ### Status
 
 `in_progress | showdown | finished`
+
+オンライン卓は `showdown` を経由せず `in_progress` から `finished` に変わる。`showdown` はオフライン卓と、デプロイ前に止まったハンドで使われる。
 
 ### Street
 
