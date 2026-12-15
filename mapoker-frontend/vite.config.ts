@@ -9,6 +9,10 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react()],
     envPrefix: ['VITE_', 'APPLICATION_'],
+    build: {
+      // フォントは data: URL に埋め込まず、ファイルとして配信する。
+      assetsInlineLimit: (filePath: string) => (/\.woff2?$/.test(filePath) ? false : undefined),
+    },
     test: {
       environment: 'node',
       include: ['src/**/*.test.ts'],
