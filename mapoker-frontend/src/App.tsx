@@ -331,16 +331,16 @@ function App() {
 
   // 自動ハンド開始
   useEffect(() => {
+    // 開始できるかどうか（在席数を含む）は API の can_start_hand に従う。ここでは待ち時間だけを持つ
     const isAutoStartable = game?.status === 'finished' || !game?.status
-    const activeRosterCount = roster.filter((m) => !m.pendingLeave).length
-    if (!game || !isAutoStartable || !game.can_start_hand || activeRosterCount < 2) return
+    if (!game || !isAutoStartable || !game.can_start_hand) return
     const timer = window.setTimeout(
       () => void actions.startHand(undefined, undefined, { suppressError: true }),
       NEXT_HAND_DELAY_MS
     )
     return () => window.clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game?.status, game?.can_start_hand, gameId, roster])
+  }, [game?.status, game?.can_start_hand, gameId])
 
   // ---- helpers ----
   function formatErrorMessage(err: unknown) {
