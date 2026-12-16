@@ -308,6 +308,8 @@ DB にはメールアドレスを保存しない（`sub` claim のみ使用）�
 
 `POST /v1/games`
 
+`local` プロファイル専用。それ以外では HTTP 403 を返す。卓は `/v1/tables` または `/v1/rooms` で作成する。
+
 リクエスト:
 ```json
 {
