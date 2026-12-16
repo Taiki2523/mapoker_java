@@ -31,6 +31,11 @@ import java.util.NoSuchElementException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -215,6 +220,20 @@ class GameServiceTest {
         assertThat(actions).hasSize(1);
         assertThat(actions.get(0).actionType()).isEqualTo(ActionType.CALL);
         assertThat(actions.get(0).playerIndex()).isEqualTo(1);
+    }
+
+    @Test
+    void applyActionAlsoPublishesHoleCardsToEachPlayer() {
+        GameEventPublisher publisher = mock(GameEventPublisher.class);
+        when(publisherProvider.getIfAvailable()).thenReturn(publisher);
+        GameState created = gameLifecycle.createGame(TWO_PLAYERS, 0, 10, null, OddChipRule.LOW_INDEX);
+        gameLifecycle.startHand(created.getId(), 10);
+
+        gameAction.applyAction(created.getId(), 1, ActionType.CALL, 0);
+
+        verify(publisher, atLeastOnce()).publishGameState(eq(created.getId()), any(GameState.class), any());
+        // startHand の 1 回に加え、アクション後にも本人宛通知が送られる
+        verify(publisher, org.mockito.Mockito.times(2)).publishHoleCards(eq(created.getId()), any(GameState.class));
     }
 
     @Test

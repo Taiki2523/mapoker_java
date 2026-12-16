@@ -72,6 +72,24 @@ public class PostgresGameRepository implements GameRepository {
     }
 
     /**
+     * ゲーム状態を更新し、複数のアクション履歴を同一トランザクションで追加します。
+     *
+     * @param id ゲーム ID
+     * @param state 更新後のゲーム状態
+     * @param actions 追加するアクション履歴
+     */
+    @Override
+    @Transactional
+    public void update(String id, GameState state, List<ActionRecord> actions) {
+        state.setId(id);
+        updateGame(id, state);
+        updatePlayers(id, state);
+        for (ActionRecord action : actions) {
+            insertAction(id, action);
+        }
+    }
+
+    /**
      * ゲーム状態のみを更新します。
      *
      * @param id ゲーム ID

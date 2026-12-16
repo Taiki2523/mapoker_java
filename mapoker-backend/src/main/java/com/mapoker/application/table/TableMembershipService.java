@@ -178,6 +178,8 @@ public class TableMembershipService {
                 store.tableMembers.put(table.id(), updated);
                 List<TableMemberRecord> result = List.copyOf(updated);
                 eventPublisher.publishMembers(table.id(), result);
+                // can_start_hand は離席予定者を除いた在席数を含むため、ゲーム状態も再配信する
+                eventPublisher.publishGameState(table.id(), table.gameId());
                 return result;
             }
 
@@ -191,6 +193,8 @@ public class TableMembershipService {
             List<TableMemberRecord> result = List.copyOf(members);
             store.trackEmptyTable(table.id(), result);
             eventPublisher.publishMembers(table.id(), result);
+            // can_start_hand は在席数を含むため、ゲーム状態も再配信する
+            eventPublisher.publishGameState(table.id(), table.gameId());
             return result;
         }
     }

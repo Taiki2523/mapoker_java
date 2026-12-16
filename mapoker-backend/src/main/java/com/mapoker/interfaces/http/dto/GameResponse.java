@@ -8,6 +8,7 @@ import com.mapoker.domain.game.GameStatus;
 import com.mapoker.domain.game.OddChipRule;
 import com.mapoker.domain.game.Player;
 import com.mapoker.domain.game.ShowdownResult;
+import com.mapoker.domain.hand.CurrentHand;
 import com.mapoker.domain.hand.HandRank;
 import com.mapoker.domain.rules.Street;
 
@@ -75,6 +76,7 @@ public record GameResponse(
      * @param folded フォールド済みかどうか
      * @param allIn オールイン状態かどうか
      * @param hole ホールカード
+     * @param currentHand 本人の現在の手（本人以外・観戦者・対象外の状態では null）
      */
     public record PlayerResponse(
             String id,
@@ -82,7 +84,8 @@ public record GameResponse(
             int contributed,
             boolean folded,
             @JsonProperty("all_in") boolean allIn,
-            List<Card> hole
+            List<Card> hole,
+            @JsonProperty("current_hand") CurrentHand currentHand
     ) {}
 
     /**
@@ -121,6 +124,21 @@ public record GameResponse(
     }
 
     public static GameResponse from(GameState g, Integer viewerIndex, boolean spectator, int seatedCount) {
+        return from(g, viewerIndex, spectator, seatedCount, true);
+    }
+
+    /**
+     * ドメイン状態からゲームレスポンスを生成します。
+     *
+     * @param g ゲーム状態
+     * @param viewerIndex 閲覧者の席番号
+     * @param spectator 観戦者かどうか
+     * @param seatedCount 着席中プレイヤー数（不明は -1）
+     * @param includeCurrentHand 本人の current_hand を返してよいか（オフライン卓では false）
+     * @return ゲームレスポンス
+     */
+    public static GameResponse from(GameState g, Integer viewerIndex, boolean spectator, int seatedCount,
+            boolean includeCurrentHand) {
         List<PlayerResponse> playerResponses = new ArrayList<>();
         boolean showAll = g.getStatus() == GameStatus.SHOWDOWN
                 || (g.getStatus() == GameStatus.FINISHED && !g.isFoldWin());
@@ -136,9 +154,13 @@ public record GameResponse(
             } else if (publicCards && p.getHole() != null && p.getHole().length > 0 && p.getHole()[0] != null) {
                 hole = Arrays.asList(p.getHole());
             }
+            CurrentHand currentHand = null;
+            if (includeCurrentHand && !spectator && viewerIndex != null && viewerIndex == i) {
+                currentHand = g.currentHandOf(i).orElse(null);
+            }
             playerResponses.add(new PlayerResponse(
                     p.getId(), p.getStack(), p.getContributed(),
-                    p.isFolded(), p.isAllIn(), hole));
+                    p.isFolded(), p.isAllIn(), hole, currentHand));
         }
 
         boolean canStartHand = g.canStartHand()

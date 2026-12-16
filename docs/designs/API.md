@@ -372,6 +372,8 @@ DB にはメールアドレスを保存しない（`sub` claim のみ使用）�
 
 `bet` / `raise` の `amount` は raise-to 合計額。`call` は `amount=0` で auto-call。
 
+オンライン卓では、ショーダウンに進む最後のアクションの応答が、解決後の `status: "finished"` で、`last_showdown`（勝者・最強ハンド・配当）と配当後のスタックを含む。`status: "showdown"` は返らない（オフライン卓は従来どおり `showdown` で止まる）。
+
 ### アクション一覧
 
 `GET /v1/games/{id}/actions`
@@ -388,7 +390,7 @@ DB にはメールアドレスを保存しない（`sub` claim のみ使用）�
 
 `POST /v1/games/{id}/showdown`
 
-- **リングゲーム**: body なし → サーバーがホールカードを評価して勝者を決定
+- **リングゲーム**: オンライン卓は最後のアクション（`POST /actions`）の処理の中でサーバーが自動で解決するため、通常は呼ぶ必要がない。呼んだ場合、`finished` なら何も変えず確定済みの結果を返す（冪等）。デプロイ前に `showdown` で止まったハンドは、この呼び出しで解決できる。body なし
 - **オフライン（手動宣言済み）**: `{ "declared_winners": [0, 2] }` を渡すと `HandEvaluator` をスキップしてそのまま分配
 
 リクエスト（オフライン用、省略可）:
@@ -523,13 +525,14 @@ DB にはメールアドレスを保存しない（`sub` claim のみ使用）�
       "contributed": 20,
       "folded": false,
       "all_in": false,
-      "hole": ["AS", "KH"]
+      "hole": ["AS", "KH"],
+      "current_hand": { "kind": "offsuit", "ranks": ["A", "K"] }
     }
   ],
   "community": ["2S", "3S", "4S"],
   "last_showdown": {
     "winners": [0],
-    "best_hand": { "rank": "Flush", "kickers": [14, 10, 8, 5, 3] },
+    "best_hand": { "rank": "Flush", "kickers": ["A", "T", "8", "5", "3"] },
     "payouts": [200, 0]
   },
   "showdown_declarations": { "0": true, "1": false }
@@ -537,11 +540,12 @@ DB にはメールアドレスを保存しない（`sub` claim のみ使用）�
 ```
 
 - `hole` はリクエストした閲覧者に見せてよい場合のみ含む
+- `players[].current_hand`: 閲覧者本人の現在の手。本人以外、観戦者、`viewer_index` 未指定、フォールド後、`showdown` / `finished`、オフライン卓では `null`。ホールのみ（コミュニティ 3 枚未満）は `{ "kind": "pocket_pair" | "suited" | "offsuit", "ranks": [高い方, 低い方] }`、フロップ以降は `best_hand` と同形の `{ "rank", "kickers" }`。使わない項目は出力しない。ロイヤルフラッシュは `StraightFlush`。ランクはカードと同じ 1 文字コード（`A`、`K`、`T`、`2` など）
 - ショーダウン / フィニッシュ（フォールドウィン以外）では全プレイヤーのホールカードを公開
 - `straddle_enabled`: テーブルでストラドルが有効かどうか
 - `straddle_idx`: 現ハンドのストラドラーのインデックス（ストラドルなし = `-1`）
 - `next_utg_idx`: 次のハンドで UTG になるプレイヤーのインデックス（3人未満 = `-1`）
-- `can_start_hand`: 次のハンドを開始できる状態かどうか
+- `can_start_hand`: 次のハンドを開始できる状態かどうか。チップを持つプレイヤーが 2 人以上いて、かつテーブルの在席者（離席予定者を除く）が 2 人以上のとき `true`。在席数が変わる退室・離席予定の直後にも、ゲーム状態が再配信され、この値が更新される
 - `can_rebuy`: 閲覧者のスタックが 0 でリバイ可能かどうか（スタック 0 かつ着席中の場合 `true`）
 - `viewer_membership_active`: 閲覧者がテーブルに着席中かどうか
 - `showdown_declarations`: オフラインショーダウン中の宣言状態。`{ "playerIndex": true/false }`。全員宣言完了前は未宣言プレイヤーのキーが存在しない。ショーダウン外は `null`
@@ -615,6 +619,8 @@ DB にはメールアドレスを保存しない（`sub` claim のみ使用）�
 
 `in_progress | showdown | finished`
 
+オンライン卓は `showdown` を経由せず `in_progress` から `finished` に変わる。`showdown` はオフライン卓と、デプロイ前に止まったハンドで使われる。
+
 ### Street
 
 `preflop | flop | turn | river`
@@ -653,7 +659,7 @@ REST API とは別に、サーバー側からのリアルタイム push に WebS
 |---|---|---|
 | `/topic/tables/{tableId}/game` | 全員（broadcast） | ゲーム状態変化（ホールカードは全マスク） |
 | `/topic/tables/{tableId}/members` | 全員（broadcast） | ロスター変化 |
-| `/user/queue/hole-cards` | 本人のみ（個別 push） | 自分のホールカード |
+| `/user/queue/hole-cards` | 本人のみ（個別 push） | 自分のホールカードと現在の手（ハンド開始時と、状態配信のたび） |
 
 ### ペイロード
 
@@ -682,9 +688,12 @@ REST API とは別に、サーバー側からのリアルタイム push に WebS
 {
   "tableId": "uuid",
   "seatIndex": 1,
-  "hole": ["AS", "KH"]
+  "hole": ["AS", "KH"],
+  "current_hand": { "kind": "offsuit", "ranks": ["A", "K"] }
 }
 ```
+
+- `current_hand`: `GameResponse.players[].current_hand` と同じ形式。値がない状態（フォールド後、ショーダウン後、オフライン卓）では `null`。全員向け `/topic/tables/{tableId}/game` には含まれない。
 
 ### セキュリティ
 

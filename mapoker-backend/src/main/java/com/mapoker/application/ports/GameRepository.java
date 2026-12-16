@@ -37,6 +37,19 @@ public interface GameRepository {
     void update(String id, GameState state, ActionRecord action);
 
     /**
+     * ゲーム状態を更新し、同時に複数のアクションを記録する。
+     *
+     * <p>ショーダウンの自動解決のように、アクション本体と結果の記録（ショーダウン・配当）を
+     * まとめて確定するときに使う。状態更新とすべてのアクション挿入は同一トランザクション内で
+     * 完結させること（途中で失敗したら何も確定しない）。
+     *
+     * @param id      ゲーム ID
+     * @param state   更新後の {@link GameState}
+     * @param actions 記録するアクション（seq 昇順）
+     */
+    void update(String id, GameState state, List<ActionRecord> actions);
+
+    /**
      * アクションを伴わずにゲーム状態のみを更新する。
      *
      * <p>ハンド開始・ショーダウン適用など、アクション記録が不要な更新に使用する。

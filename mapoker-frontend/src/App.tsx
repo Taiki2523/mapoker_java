@@ -4,8 +4,7 @@ import './App.css'
 import {
   apiLogout, apiDeclareShowdown, createTable, fetchMe, fetchVersion, joinTable, leaveTable, seatOffline,
 } from './api'
-import { t } from './i18n'
-import { bestHandName } from './handEval'
+import { hasTranslation, t } from './i18n'
 import { mapMembers } from './utils'
 import type {
   AuthUser, BetPreset, CreateGameConfig, GameState, RoomMember, RoomMemberApi,
@@ -22,6 +21,7 @@ import { GameScreen } from './components/GameScreen'
 
 import { useBuyInFlow } from './hooks/useBuyInFlow'
 import { useGameActions } from './hooks/useGameActions'
+import { useRevealHold } from './hooks/useRevealHold'
 import { useGameConnection } from './hooks/useGameConnection'
 import { useLeaveRoom } from './hooks/useLeaveRoom'
 import { useProfileData } from './hooks/useProfileData'
@@ -38,7 +38,6 @@ import {
 import type { TurnSoundSettings } from './turnSound'
 
 const NEXT_HAND_DELAY_MS = 7000
-const CARD_REVEAL_MS_PER_STREET = 1500
 
 function App() {
   // ---- ルーティング ----
@@ -57,8 +56,8 @@ function App() {
   const [showMyPage, setShowMyPage] = useState(false)
 
   // ---- ゲーム state ----
-  const [game, setGame] = useState<GameState | null>(null)
-  const [showdown, setShowdown] = useState<Showdown | null>(null)
+  const [rawGame, setGame] = useState<GameState | null>(null)
+  const [rawShowdown, setShowdown] = useState<Showdown | null>(null)
   const [roster, setRoster] = useState<RoomMember[]>([])
   const [table, setTable] = useState<Table | null>(null)
   const [offlineSeatTable, setOfflineSeatTable] = useState<Table | null>(null)
@@ -71,7 +70,9 @@ function App() {
   // ---- refs ----
   const cardRevealEndsAtRef = useRef(0)
   const streetRevealedAtRef = useRef(0)
-  const prevCommLenRef = useRef(0)
+
+  // サーバーが最後のアクションで確定したショーダウン結果を、カード公開アニメーションの後に表示する
+  const { game, showdown } = useRevealHold({ rawGame, rawShowdown, cardRevealEndsAtRef, streetRevealedAtRef })
   const prevIsMyTurnRef = useRef(false)
 
   // ---- hooks ----
@@ -139,9 +140,15 @@ function App() {
 
   const myHandName = useMemo(() => {
     if (mySeat === null || !game) return null
-    const hole = (game.players[mySeat]?.hole ?? []).filter((c) => c && c !== '--')
-    if (hole.length < 2) return null
-    return bestHandName(hole, (game.community ?? []).filter((c) => c && c !== '--'))
+    const hand = game.players[mySeat]?.current_hand
+    if (!hand) return null
+    if (hand.rank) return hasTranslation(hand.rank) ? t(hand.rank) : null
+    if (hand.kind && hand.ranks && hand.ranks.length === 2) {
+      const key = hand.kind === 'pocket_pair' ? 'handPocketPair'
+        : hand.kind === 'suited' ? 'handSuited' : 'handOffsuit'
+      return t(key, { high: hand.ranks[0], low: hand.ranks[1] })
+    }
+    return null
   }, [game, mySeat])
 
   const isMyTurn = useMemo(() => {
@@ -233,14 +240,13 @@ function App() {
 
   // ---- game actions ----
   const actions = useGameActions({
-    gameId, mySeat, game, showdown,
+    gameId, mySeat, game,
     doStraddle, setDoStraddle,
     setGame: (g) => setGame(g),
     setShowdown,
     setLoading, setError, setActionAmount,
     prevIsMyTurnRef,
     refreshGame,
-    runShowdown: async (opts) => actions.runShowdown(opts),
   })
 
   // ---- buy-in flow ----
@@ -294,53 +300,18 @@ function App() {
     prevIsMyTurnRef.current = isMyTurn
   }, [isMyTurn, minRaise])
 
-  // コミュニティカード公開アニメーション終了時刻の追跡
-  useEffect(() => {
-    const current = (game?.community ?? []).filter((c) => c && c !== '--').length
-    const prev = prevCommLenRef.current
-    prevCommLenRef.current = current
-    if (current <= prev) {
-      if (current === 0) cardRevealEndsAtRef.current = 0
-      return
-    }
-    let ms = 0
-    if (prev < 3 && current >= 3) ms += CARD_REVEAL_MS_PER_STREET
-    if (prev < 4 && current >= 4) ms += CARD_REVEAL_MS_PER_STREET
-    if (prev < 5 && current >= 5) ms += CARD_REVEAL_MS_PER_STREET
-    if (ms > 0) {
-      const base = streetRevealedAtRef.current > 0 ? streetRevealedAtRef.current : Date.now()
-      streetRevealedAtRef.current = 0
-      cardRevealEndsAtRef.current = base + ms + 1600
-    }
-  }, [game?.community])
-
-  // 自動ショーダウン（オフラインは手動宣言のためスキップ）
-  useEffect(() => {
-    if (!game) return
-    if (table?.game_type === 'offline') return
-    if (game.status === 'showdown' && !showdown) {
-      const delay = Math.max(0, cardRevealEndsAtRef.current - Date.now())
-      if (delay > 0) {
-        const timer = window.setTimeout(() => void actions.runShowdown({ suppressError: true }), delay)
-        return () => window.clearTimeout(timer)
-      }
-      void actions.runShowdown({ suppressError: true })
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game, showdown, table?.game_type])
-
   // 自動ハンド開始
   useEffect(() => {
+    // 開始できるかどうか（在席数を含む）は API の can_start_hand に従う。ここでは待ち時間だけを持つ
     const isAutoStartable = game?.status === 'finished' || !game?.status
-    const activeRosterCount = roster.filter((m) => !m.pendingLeave).length
-    if (!game || !isAutoStartable || !game.can_start_hand || activeRosterCount < 2) return
+    if (!game || !isAutoStartable || !game.can_start_hand) return
     const timer = window.setTimeout(
       () => void actions.startHand(undefined, undefined, { suppressError: true }),
       NEXT_HAND_DELAY_MS
     )
     return () => window.clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game?.status, game?.can_start_hand, gameId, roster])
+  }, [game?.status, game?.can_start_hand, gameId])
 
   // ---- helpers ----
   function formatErrorMessage(err: unknown) {
