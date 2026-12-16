@@ -12,6 +12,8 @@ shared: python3 harness/spec-lifecycle.py
 shared: for skill in constitution specify plan tasks implement; do test -s ".claude/skills/speckit-$skill/SKILL.md" || exit 1; done
 shared: test -s .claude/skills/grilling/SKILL.md
 shared: grep -Fxq '@AGENTS.md' CLAUDE.md
+shared: test -s SECURITY.md
+python3 harness/git-policy.py reporting
 cd mapoker-backend && ./mvnw -B -q test
 cd mapoker-frontend && npm ci --no-audit --no-fund && npm run lint
 cd mapoker-frontend && npm test

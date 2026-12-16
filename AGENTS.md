@@ -9,6 +9,13 @@ Claude Code と Codex の両方に適用する。作業の進め方と分担は 
 - 変更後は `./harness/verify.sh` を実行し、失敗したチェックと終了コードを報告する。必須チェックの未実行は、理由を添えて報告する。
 - アプリ固有のテストや lint を導入したら、`harness/checks` に登録する。CI でも実行する行には `shared: `（CI だけなら `ci: `）を付ける。
 
+## Issue の管理
+
+- Issue を作るときは、マイルストーンを付け、`@me` が所有する非公開の GitHub Projects ボード `mapoker` に追加する（`gh issue create --milestone <版> --project mapoker`。`--project` には `gh auth refresh -s project` が必要）。
+- マイルストーンはリリースの版（`vX.Y.Z`）ごとに作る。対象の版が不明なら利用者に確認し、対象のマイルストーンがなければ作る。リリースしたら、残った Issue を次の版へ移し、リリースした版のマイルストーンを閉じる。
+- PR にも対象 Issue と同じマイルストーンを付ける。
+- 脆弱性対応には Issue やボードを使わず、`vulnerability-response` Skill に従う。
+
 ## 脆弱性対応
 
 - 脆弱性や認証情報の漏洩を扱うときは `vulnerability-response` Skill に従う。Spec Kit を使うかもこの Skill で決める。

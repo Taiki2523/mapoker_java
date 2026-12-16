@@ -16,7 +16,15 @@ export type Player = {
   current_hand?: CurrentHand | null
 }
 
+export type LastAction = {
+  seq: number
+  player_index: number
+  type: 'fold' | 'check' | 'call' | 'bet' | 'raise' | 'all_in'
+  amount: number
+}
+
 export type GameState = {
+  last_action?: LastAction | null
   id: string
   status: string
   street: string

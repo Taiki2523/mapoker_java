@@ -56,7 +56,7 @@ class LeavePublishesGameStateTest {
         var gameLifecycle = new GameLifecycleService(gameRepo, gameRead, publisherProvider);
         store = new TableStore();
         var events = new TableEventPublisher(publisherProvider, gameRead);
-        var query = new TableQueryService(store, gameRead);
+        var query = new TableQueryService(store, gameRead, () -> false);
         var props = new GameProperties(OddChipRule.LOW_INDEX, "Player");
         membership = new TableMembershipService(store, query, events, gameLifecycle, gameRead, props,
                 walletProvider, new UserTableHistoryService(new InMemoryUserTableHistoryRepository()));

@@ -1,5 +1,6 @@
 package com.mapoker.interfaces.http;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import com.mapoker.application.game.ActionRecord;
 import com.mapoker.application.game.GameActionService;
 import com.mapoker.application.game.GameLifecycleService;
@@ -9,12 +10,14 @@ import com.mapoker.application.table.TableMembershipService;
 import com.mapoker.application.table.TableQueryService;
 import com.mapoker.application.auth.UserService;
 import com.mapoker.domain.game.GameState;
+import com.mapoker.domain.game.LastAction;
 import com.mapoker.domain.game.GameStatus;
 import com.mapoker.domain.game.OddChipRule;
 import com.mapoker.domain.game.Player;
 import com.mapoker.domain.rules.ActionType;
 import com.mapoker.infrastructure.config.GameProperties;
 import com.mapoker.interfaces.http.dto.ApplyActionRequest;
+import com.mapoker.interfaces.http.dto.GameResponse;
 import com.mapoker.interfaces.http.dto.CreateGameRequest;
 import com.mapoker.interfaces.http.dto.StartHandRequest;
 import org.junit.jupiter.api.BeforeEach;
@@ -70,6 +73,16 @@ class GameControllerTest {
     // -----------------------------------------------------------------------
     // createGame
     // -----------------------------------------------------------------------
+
+    @Test
+    void createGameIsRejectedWhenOnlyRegisteredTablesAreAllowed() {
+        when(tableQueryService.registeredTablesOnly()).thenReturn(true);
+
+        assertThrows(
+                AccessDeniedException.class,
+                () -> controller.createGame(new CreateGameRequest(List.of(), 0, 10, null, null)));
+        verifyNoInteractions(gameLifecycle);
+    }
 
     @Test
     void createGameReturnsGameResponse() {
@@ -212,11 +225,14 @@ class GameControllerTest {
     @Test
     void applyActionReturnsGameResponse() {
         GameState state = startedGame();
+        assertThat(GameResponse.from(state, null, false).lastAction()).isNull();
+        state.setLastAction(new LastAction(1, 1, ActionType.CALL, 5));
         when(gameAction.applyAction(anyString(), anyInt(), any(), anyInt())).thenReturn(state);
 
         var req = new ApplyActionRequest(1, new ApplyActionRequest.ActionDto(ActionType.CALL, 0));
         var response = controller.applyAction("g1", req, null, null);
 
+        assertThat(response.lastAction()).isEqualTo(new GameResponse.LastActionDto(1, 1, "call", 5));
         assertThat(response.id()).isEqualTo(state.getId());
     }
 

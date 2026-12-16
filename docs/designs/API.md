@@ -308,6 +308,8 @@ DB にはメールアドレスを保存しない（`sub` claim のみ使用）�
 
 `POST /v1/games`
 
+`local` プロファイル専用。それ以外では作成せず HTTP 403 を返す（リクエストの形式が不正な場合は HTTP 400）。卓は `/v1/tables` または `/v1/rooms` で作成する。
+
 リクエスト:
 ```json
 {
@@ -535,6 +537,7 @@ DB にはメールアドレスを保存しない（`sub` claim のみ使用）�
     }
   ],
   "community": ["2S", "3S", "4S"],
+  "last_action": { "seq": 12, "player_index": 1, "type": "call", "amount": 20 },
   "last_showdown": {
     "winners": [0],
     "best_hand": { "rank": "Flush", "kickers": ["A", "T", "8", "5", "3"] },
@@ -552,6 +555,7 @@ DB にはメールアドレスを保存しない（`sub` claim のみ使用）�
 - `can_start_hand`: チップを持つプレイヤーが 2 人以上いるかを示す。ルーム卓では、テーブルの在席者（離席予定者を除く）も 2 人以上必要。在席数が変わる退室・離席予定の直後にも、ゲーム状態が再配信され、この値が更新される
 - `can_rebuy`: 閲覧者のスタックが 0 でリバイ可能かどうか（スタック 0 かつ着席中の場合 `true`）
 - `viewer_membership_active`: 閲覧者がテーブルに着席中かどうか
+- `last_action` はゲーム取得、アクション送信の応答、WebSocket の `/topic/tables/{id}/game` に共通する。 `seq` はゲーム全体で増加するアクション履歴の通し番号、`player_index` は行動した座席。 `type` は `fold`、`check`、`call`、`bet`、`raise`、`all_in` のいずれか。 `amount` はフォールドとチェックでは 0、コールではその行動で出した額、ベット・レイズ・オールインではそのストリートの合計拠出額。ハンド開始時とオフライン卓では `null`。ブラインド、アンティ、ショーダウン、配当では更新しない。
 - `showdown_declarations`: オフラインショーダウン中の宣言状態。`{ "playerIndex": true/false }`。全員宣言完了前は未宣言プレイヤーのキーが存在しない。ショーダウン外は `null`
 
 ---
