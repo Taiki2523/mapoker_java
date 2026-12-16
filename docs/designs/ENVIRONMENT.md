@@ -109,14 +109,14 @@ npm run build  # .env + .env.production を使用
 
 ## Docker Compose
 
-`.env.local`（開発）/ `.env.prd`（本番）をプロジェクトルートに配置して利用する。
+`.env.local`（開発）/ `.env`（本番）をプロジェクトルートに配置して利用する。
 
 ```bash
 # 開発
 docker compose --env-file .env.local up -d
 
-# 本番
-docker compose --env-file .env.prd up -d
+# 本番（.env は自動で読み込まれる）
+docker compose up -d
 ```
 
 主要な Docker 環境変数:

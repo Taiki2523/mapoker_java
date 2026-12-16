@@ -1,6 +1,6 @@
 # Usage:
 #   Local:  docker compose --env-file .env.local up -d
-#   Prod:   docker compose --env-file .env.prd up -d
+#   Prod:   docker compose up -d   (.env を自動で読み込む)
 
 services:
   # PostgreSQL Database
