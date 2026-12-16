@@ -113,7 +113,8 @@ public class GameController {
             @AuthenticationPrincipal UserDetails principal) {
         boolean isSpectator = "1".equals(spectator) || "true".equalsIgnoreCase(spectator);
         Integer effectiveViewerIndex = resolveViewerIndex(id, viewerIndex, principal);
-        return GameResponse.from(gameRead.getGame(id), effectiveViewerIndex, isSpectator, seatedCount(id));
+        return GameResponse.from(gameRead.getGame(id), effectiveViewerIndex, isSpectator, seatedCount(id),
+                !isOfflineTable(id));
     }
 
     /**
@@ -167,7 +168,7 @@ public class GameController {
         GameState state = gameAction.applyAction(id, req.playerIndex(),
                 req.action().type(), req.action().amount());
         Integer effectiveViewerIndex = resolveViewerIndex(id, viewerIndex, principal);
-        return GameResponse.from(state, effectiveViewerIndex, false, seatedCount(id));
+        return GameResponse.from(state, effectiveViewerIndex, false, seatedCount(id), !isOfflineTable(id));
     }
 
     /**
@@ -237,6 +238,16 @@ public class GameController {
                     .count();
         } catch (Exception e) {
             return -1;
+        }
+    }
+
+    /** オフライン卓かどうか。テーブルが解決できない場合は false。 */
+    private boolean isOfflineTable(String id) {
+        try {
+            var table = tableQueryService.getTable(id);
+            return table != null && "offline".equals(table.gameType());
+        } catch (RuntimeException e) {
+            return false;
         }
     }
 

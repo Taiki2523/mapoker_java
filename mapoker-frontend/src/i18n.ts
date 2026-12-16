@@ -129,6 +129,11 @@ const ja = {
   FourOfAKind: 'フォーカード',
   StraightFlush: 'ストレートフラッシュ',
 
+  // --- プリフロップの手札分類 ---
+  handPocketPair: 'ポケット{high}{low}',
+  handSuited: '{high}{low}スーテッド',
+  handOffsuit: '{high}{low}オフスート',
+
   // --- スーツ（aria用）---
   Spades: 'スペード',
   Hearts: 'ハート',
