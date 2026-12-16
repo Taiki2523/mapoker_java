@@ -66,7 +66,7 @@ public class TableLifecycleService {
 
         TableRecord table = new TableRecord(
                 game.getId(), game.getId(),
-                normalizeTableName(input.tableName(), game.getId()),
+                TableRecord.resolveName(input.tableName(), input.creatorName(), game.getId()),
                 "ring",
                 input.smallBlind(), input.bigBlind(),
                 minBuyIn, maxBuyIn, input.playerCount(),
@@ -107,7 +107,7 @@ public class TableLifecycleService {
 
         TableRecord table = new TableRecord(
                 game.getId(), game.getId(),
-                normalizeTableName(input.tableName(), game.getId()),
+                TableRecord.resolveName(input.tableName(), input.creatorName(), game.getId()),
                 "offline",
                 Math.max(1, input.bigBlind() / 2), input.bigBlind(),
                 minBuyIn, maxBuyIn, input.playerCount(),
@@ -181,14 +181,6 @@ public class TableLifecycleService {
         }
     }
 
-    private String normalizeTableName(String tableName, String tableId) {
-        if (tableName != null && !tableName.isBlank()) {
-            return tableName.trim();
-        }
-        String suffix = tableId.length() >= 8 ? tableId.substring(0, 8) : tableId;
-        return "Cash Orbit " + suffix;
-    }
-
     private String normalizeVisibility(String visibility) {
         if ("private".equalsIgnoreCase(visibility)) {
             return "private";
@@ -217,21 +209,22 @@ public class TableLifecycleService {
             String visibility,
             List<String> flags,
             int ante,
-            boolean straddleEnabled
+            boolean straddleEnabled,
+            String creatorName
     ) {
         public CreateRingTableInput(String tableName, int playerCount, int bigBlind,
                                     String visibility, List<String> flags) {
-            this(tableName, playerCount, Math.max(1, bigBlind / 2), bigBlind, visibility, flags, 0, false);
+            this(tableName, playerCount, Math.max(1, bigBlind / 2), bigBlind, visibility, flags, 0, false, null);
         }
 
         public CreateRingTableInput(String tableName, int playerCount, int smallBlind,
                                     int bigBlind, String visibility, List<String> flags) {
-            this(tableName, playerCount, smallBlind, bigBlind, visibility, flags, 0, false);
+            this(tableName, playerCount, smallBlind, bigBlind, visibility, flags, 0, false, null);
         }
 
         public CreateRingTableInput(String tableName, int playerCount, int smallBlind,
                                     int bigBlind, String visibility, List<String> flags, int ante) {
-            this(tableName, playerCount, smallBlind, bigBlind, visibility, flags, ante, false);
+            this(tableName, playerCount, smallBlind, bigBlind, visibility, flags, ante, false, null);
         }
     }
 
@@ -253,10 +246,11 @@ public class TableLifecycleService {
             int bigBlind,
             String visibility,
             int ante,
-            boolean straddleEnabled
+            boolean straddleEnabled,
+            String creatorName
     ) {
         public CreateOfflineTableInput(String tableName, int playerCount, int bigBlind, String visibility) {
-            this(tableName, playerCount, bigBlind, visibility, 0, false);
+            this(tableName, playerCount, bigBlind, visibility, 0, false, null);
         }
     }
 }

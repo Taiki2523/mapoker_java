@@ -88,6 +88,8 @@ curl -s -X POST http://localhost:8080/v1/games/{game_id}/start \
 
 ### ゲーム状態取得
 
+以下は `local` プロファイルで未認証のまま席を指定する例。認証済みの利用者の席はテーブルのメンバーシップから解決する。
+
 ```bash
 curl -s http://localhost:8080/v1/games/{game_id}?viewer_index=0
 ```

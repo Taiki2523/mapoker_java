@@ -163,7 +163,7 @@ public class TableMembershipService {
             boolean handActive = (state.getStatus() == GameStatus.IN_PROGRESS && state.getPot() > 0)
                     || state.getStatus() == GameStatus.SHOWDOWN;
 
-            if (handActive) {
+            if (handActive && !gameLifecycle.isBustedSeatOutsideHand(state, member.seatIndex())) {
                 List<TableMemberRecord> updated = new ArrayList<>();
                 for (TableMemberRecord current : members) {
                     if (current.name().equals(member.name()) && current.seatIndex() == member.seatIndex()) {

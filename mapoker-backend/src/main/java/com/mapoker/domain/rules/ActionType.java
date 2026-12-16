@@ -1,8 +1,5 @@
 package com.mapoker.domain.rules;
 
-import com.fasterxml.jackson.annotation.JsonCreator;
-import com.fasterxml.jackson.annotation.JsonValue;
-
 /**
  * プレイヤー行動の種類を表す列挙型です。
  */
@@ -30,7 +27,6 @@ public enum ActionType {
         this.label = label;
     }
 
-    @JsonValue
     public String getLabel() {
         return label;
     }
@@ -42,7 +38,6 @@ public enum ActionType {
      * @return 対応する行動種別
      * @throws IllegalArgumentException 未知のラベルが指定された場合
      */
-    @JsonCreator
     public static ActionType fromLabel(String label) {
         for (ActionType t : values()) {
             if (t.label.equalsIgnoreCase(label)) return t;

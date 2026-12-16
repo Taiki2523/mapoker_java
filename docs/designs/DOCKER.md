@@ -113,7 +113,7 @@ ${VARIABLE_NAME:-default_value}
 DB_DATA_LOCATION=./data/db
 ```
 
-#### .env.prd（本番環境）
+#### .env（本番環境）
 
 ```bash
 # 本番サーバーの /srv/mapoker/data/db にマウント
@@ -127,10 +127,7 @@ DB_DATA_LOCATION=/srv/mapoker/data/db
 ### ローカル開発
 
 ```bash
-# .env.local が自動読み込みされる（デフォルト）
-docker compose up -d
-
-# または明示的に指定
+# .env.local を明示的に指定する（自動で読み込まれるのは .env だけ）
 docker compose --env-file .env.local up -d
 
 # アクセス
@@ -142,20 +139,54 @@ docker compose --env-file .env.local up -d
 ### 本番環境
 
 ```bash
-# 1. .env.prd を準備
-vim .env.prd
+# 1. .env を準備
+vim .env
 
 # 2. ホストマウントディレクトリを作成
 sudo mkdir -p /srv/mapoker/data/db
 sudo chown -R 999:999 /srv/mapoker/data/db
 sudo chmod 700 /srv/mapoker/data/db
 
-# 3. 起動
-docker compose --env-file .env.prd up -d
+# 3. 起動（.env は自動で読み込まれる）
+docker compose up -d
 
 # 4. ログ確認
 docker compose logs -f
 ```
+
+---
+
+### make での操作
+
+プロジェクトルートの `Makefile` に、よく使う操作をまとめている。`ENV` で読み込む環境ファイルを切り替える。
+
+| `ENV` | 読み込むファイル | 用途 |
+|---|---|---|
+| `local`（既定） | `.env.local` | ローカル開発 |
+| それ以外（例: `prd`） | `.env` | 本番 |
+
+| コマンド | 内容 |
+|---|---|
+| `make up` | 起動する。イメージは pull しない |
+| `make down` | 停止してコンテナを削除する（ボリュームは残る） |
+| `make pull` | レジストリから最新のイメージを取得する |
+| `make build` | ローカルでイメージを `--no-cache` でビルドする |
+| `make rebuild` | ビルド → 停止 → アップロード先作成 → 起動 |
+| `make deploy` | pull → 停止 → アップロード先作成 → 起動（本番の更新用） |
+| `make setup` | アップロード先（`UPLOADS_LOCATION`、未設定なら `/srv/mapoker/data/uploads`）の `avatars/` を作る |
+| `make logs` | ログを追う |
+| `make ps` | コンテナの状態を表示する |
+
+```bash
+# ローカルで latest イメージを最新にする（up は pull しないため、手動で pull が要る）
+make pull
+make up
+
+# 本番サーバーで更新する（停止を伴う）
+make deploy ENV=prd
+```
+
+`docker compose up -d` は、同名のタグがローカルにあれば pull しない。`latest` が古いままのときは `make pull` を実行する。素の `docker compose up -d` は `.env`（本番用）を自動で読み込むので、ローカルでは `make` か `--env-file .env.local` を使う。
 
 ---
 
@@ -242,7 +273,7 @@ sudo chmod 700 /srv/mapoker/data/db  # owner のみ読み書き可能
 
 ### 環境変数の秘密情報
 
-`.env.local` / `.env.prd` に記載される秘密情報：
+`.env.local` / `.env` に記載される秘密情報：
 
 ```bash
 POSTGRES_PASSWORD=secure_password

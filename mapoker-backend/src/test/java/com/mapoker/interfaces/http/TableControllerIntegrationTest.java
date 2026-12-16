@@ -43,7 +43,7 @@ class TableControllerIntegrationTest {
     void createJoinAndListTableMembers() throws Exception {
         String createBody = """
                 {
-                  "table_name": "Cash Orbit Tokyo",
+                  "table_name": "  Cash Orbit Tokyo  ",
                   "player_count": 3,
                   "big_blind": 10,
                   "visibility": "private",
@@ -85,6 +85,65 @@ class TableControllerIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.members.length()").value(1))
                 .andExpect(jsonPath("$.members[0].name").value("alice"));
+    }
+
+    @Test
+    void defaultsToAuthenticatedUsernameAndIgnoresGuestName() throws Exception {
+        var user = userRepository.createWithGoogle("room-owner", "1234", null);
+        var response = mockMvc.perform(post("/v1/tables")
+                        .with(SecurityMockMvcRequestPostProcessors.user(user.publicId()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"player_count":2,"big_blind":10,"creator_name":"Other"}
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse();
+
+        JsonNode table = objectMapper.readTree(response.getContentAsString());
+        assertThat(table.get("name").asText())
+                .isEqualTo(user.username() + "-" + table.get("id").asText().substring(0, 6));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "ring, '  Visitor  ', Visitor",
+            "ring, , Guest",
+            "ring, '   ', Guest",
+            "offline, Host, Host"
+    })
+    void defaultsToGuestName(String gameType, String creatorName, String expectedPrefix) throws Exception {
+        var request = objectMapper.createObjectNode()
+                .put("player_count", 2)
+                .put("big_blind", 10)
+                .put("game_type", gameType)
+                .put("table_name", "   ");
+        if (creatorName != null) {
+            request.put("creator_name", creatorName);
+        }
+        var response = mockMvc.perform(post("/v1/tables")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request.toString()))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.game_type").value(gameType))
+                .andReturn().getResponse();
+
+        JsonNode table = objectMapper.readTree(response.getContentAsString());
+        String tableId = table.get("id").asText();
+        String expectedName = expectedPrefix + "-" + tableId.substring(0, 6);
+        assertThat(table.get("name").asText()).isEqualTo(expectedName);
+        mockMvc.perform(get("/v1/tables/{id}", tableId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value(expectedName));
+    }
+
+    @Test
+    void rejectsGuestCreatorNameOverFiftyCharacters() throws Exception {
+        mockMvc.perform(post("/v1/tables")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"player_count":2,"big_blind":10,"creator_name":"%s"}
+                                """.formatted("a".repeat(51))))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
