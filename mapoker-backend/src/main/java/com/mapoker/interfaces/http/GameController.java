@@ -70,6 +70,9 @@ public class GameController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public GameResponse createGame(@Valid @RequestBody CreateGameRequest req) {
+        if (tableQueryService.registeredTablesOnly()) {
+            throw new AccessDeniedException("standalone games are only available in the local profile");
+        }
         List<GameLifecycleService.PlayerInput> inputs = req.players().stream()
                 .map(p -> new GameLifecycleService.PlayerInput(p.id(), p.stack()))
                 .toList();

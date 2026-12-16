@@ -201,6 +201,10 @@ public class TableMembershipService {
 
     public void processPendingLeaves(String tableId) {
         synchronized (store.lock(tableId)) {
+            // 参加者のいないゲーム（卓として登録していないものを含む）は対象外
+            if (store.tableMembers.getOrDefault(tableId, List.of()).isEmpty()) {
+                return;
+            }
             TableRecord table = queryService.getTable(tableId);
             List<TableMemberRecord> members = new ArrayList<>(
                     store.tableMembers.getOrDefault(table.id(), List.of()));

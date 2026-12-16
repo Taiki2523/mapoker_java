@@ -11,6 +11,7 @@ import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.NoSuchElementException;
 import java.util.Set;
 
 /**
@@ -22,9 +23,18 @@ public class TableQueryService {
     private final TableStore store;
     private final GameReadService gameService;
 
-    public TableQueryService(TableStore store, GameReadService gameService) {
+    private final TableResolutionPolicy resolutionPolicy;
+
+    public TableQueryService(TableStore store, GameReadService gameService,
+                             TableResolutionPolicy resolutionPolicy) {
         this.store = store;
         this.gameService = gameService;
+        this.resolutionPolicy = resolutionPolicy;
+    }
+
+    /** 登録した卓だけを扱う構成かどうか。 */
+    public boolean registeredTablesOnly() {
+        return resolutionPolicy.registeredTablesOnly();
     }
 
     public List<TableRecord> listTables() {
@@ -36,7 +46,8 @@ public class TableQueryService {
         List<String> requiredFlags = normalizeFlagFilter(flags);
 
         gameService.listGames().forEach(game -> {
-            if (!store.deletedTableIds.contains(game.getId())) {
+            if (!store.deletedTableIds.contains(game.getId())
+                    && (!registeredTablesOnly() || store.tables.containsKey(game.getId()))) {
                 fromGame(game);
             }
         });
@@ -52,6 +63,9 @@ public class TableQueryService {
         TableRecord table = store.tables.get(id);
         if (table != null) {
             return fromGame(gameService.getGame(table.gameId()));
+        }
+        if (registeredTablesOnly()) {
+            throw new NoSuchElementException("table not found: " + id);
         }
         return fromGame(gameService.getGame(id));
     }

@@ -63,11 +63,15 @@ def verify(mode):
         repository = api(repo)
     except subprocess.CalledProcessError as error:
         raise ValueError(f"GitHub リポジトリ情報を取得できません: {repo}") from error
-    if mode == "protection":
+    if mode in ("protection", "reporting"):
         visibility = repository["visibility"]
         require(visibility in ("public", "private", "internal"), "GitHub リポジトリの公開範囲を確認できません")
         if visibility != "public":
             return
+    if mode == "reporting":
+        require(api(f"{repo}/private-vulnerability-reporting").get("enabled") is True,
+                "公開リポジトリの private vulnerability reporting を有効にしてください")
+        return
     default = repository["default_branch"]
     branch_path = quote(default, safe="")
     if mode == "protection":
@@ -94,9 +98,9 @@ if __name__ == "__main__":
             require(all(re.fullmatch(r"[0-9a-f]{40}", sha) for sha in (base, head)),
                     "PR の base と head には完全なコミット SHA が必要です")
             verify_changes(branch, base, head)
-        elif args in (["changes"], ["protection"]):
+        elif args in (["changes"], ["protection"], ["reporting"]):
             verify(args[0])
         else:
-            sys.exit("Usage: git-policy.py changes|protection|pr BRANCH BASE_SHA HEAD_SHA")
+            sys.exit("Usage: git-policy.py changes|protection|reporting|pr BRANCH BASE_SHA HEAD_SHA")
     except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
         sys.exit(str(error))
