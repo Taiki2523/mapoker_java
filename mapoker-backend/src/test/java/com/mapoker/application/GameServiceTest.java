@@ -231,7 +231,7 @@ class GameServiceTest {
 
     @Test
     void offlineGameKeepsLastActionEmpty() {
-        GameState created = gameLifecycle.createGame(TWO_PLAYERS, 0, 10, null, OddChipRule.LOW_INDEX);
+        GameState created = gameLifecycle.createGame(TWO_PLAYERS, 1, 10, null, OddChipRule.LOW_INDEX);
         var query = mock(TableQueryService.class);
         var table = mock(TableRecord.class);
         when(table.gameType()).thenReturn("offline");
