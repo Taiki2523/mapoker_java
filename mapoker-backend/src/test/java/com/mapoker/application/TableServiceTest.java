@@ -108,7 +108,7 @@ class TableServiceTest {
 
         store = new TableStore();
         var eventPublisher = new TableEventPublisher(publisherProvider, gameRead);
-        queryService = new TableQueryService(store, gameRead);
+        queryService = new TableQueryService(store, gameRead, () -> false);
         membershipService = new TableMembershipService(store, queryService, eventPublisher, gameLifecycle,
                 gameRead, GAME_PROPS, walletProvider, userTableHistoryService);
         lifecycleService = new TableLifecycleService(store, queryService, gameLifecycle, gameRead, GAME_PROPS, WALLET_PROPS);

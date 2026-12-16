@@ -1,5 +1,6 @@
 package com.mapoker.interfaces.http;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import com.mapoker.application.game.ActionRecord;
 import com.mapoker.application.game.GameActionService;
 import com.mapoker.application.game.GameLifecycleService;
@@ -72,6 +73,16 @@ class GameControllerTest {
     // -----------------------------------------------------------------------
     // createGame
     // -----------------------------------------------------------------------
+
+    @Test
+    void createGameIsRejectedWhenOnlyRegisteredTablesAreAllowed() {
+        when(tableQueryService.registeredTablesOnly()).thenReturn(true);
+
+        assertThrows(
+                AccessDeniedException.class,
+                () -> controller.createGame(new CreateGameRequest(List.of(), 0, 10, null, null)));
+        verifyNoInteractions(gameLifecycle);
+    }
 
     @Test
     void createGameReturnsGameResponse() {
