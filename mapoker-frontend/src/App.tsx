@@ -419,7 +419,8 @@ function App() {
     setRoomScreenMode('room')
     try {
       const payload = {
-        table_name: config.tableName.trim() || 'Cash Orbit',
+        table_name: config.tableName.trim(),
+        creator_name: currentUser ? undefined : myName.trim() || undefined,
         player_count: config.playerCount,
         small_blind: config.smallBlind,
         big_blind: config.bigBlind,

@@ -97,7 +97,7 @@ public class TableQueryService {
         return new TableRecord(
                 game.getId(),
                 existing != null ? existing.roomId() : game.getId(),
-                existing != null ? existing.name() : normalizeTableName(null, game.getId()),
+                existing != null ? existing.name() : TableRecord.nameForGameWithoutTable(game.getId()),
                 existing != null ? existing.gameType() : "ring",
                 Math.max(1, game.getBigBlindSize() / 2),
                 game.getBigBlindSize(),
@@ -128,14 +128,6 @@ public class TableQueryService {
             return "waiting";
         }
         return game.getStatus().getLabel();
-    }
-
-    private String normalizeTableName(String tableName, String tableId) {
-        if (tableName != null && !tableName.isBlank()) {
-            return tableName.trim();
-        }
-        String suffix = tableId.length() >= 8 ? tableId.substring(0, 8) : tableId;
-        return "Cash Orbit " + suffix;
     }
 
     private String normalizeVisibilityFilter(String visibility) {
