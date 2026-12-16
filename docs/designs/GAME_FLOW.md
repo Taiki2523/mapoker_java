@@ -2,6 +2,22 @@
 
 この文書は、Go 版の `internal/core/game/game.go` と `showdown.go` を基に、`mapoker` の 1 hand の進行を `mermaid` で可視化したものです。
 
+## 状態遷移（オンライン卓とオフライン卓）
+
+```mermaid
+stateDiagram-v2
+    [*] --> in_progress: StartHand
+    in_progress --> finished: フォールド勝ち / オンライン卓の最後のアクション（自動で解決）
+    in_progress --> showdown: オフライン卓の最後のアクション
+    showdown --> finished: 手動宣言（オフライン）/ POST /showdown（デプロイ前に止まったオンラインのハンド）
+    finished --> in_progress: StartHand
+```
+
+- オンライン卓: 最後のアクションと同じ処理で、勝者・配当・アクション記録（SHOWDOWN、PAYOUT）・ハンド履歴・離席処理まで確定する。`status=showdown` は外から見えない。状態・スタック・アクション記録は単一トランザクションで保存する。
+- オフライン卓: 従来どおり `showdown` で止まり、各プレイヤーの宣言（または勝者指定）で `finished` になる。
+- `POST /v1/games/{id}/showdown`（オンライン）: `finished` なら何も変えず確定済みの結果を返す（冪等）。`showdown` のまま止まっているハンドは解決する。
+- 以降の図で `status=showdown` となっている箇所は、オンライン卓では解決処理の入口（`ApplyAction` の直後に続けて実行される）を指す。
+
 ## 見方
 
 - `active` は `fold していない` かつ `all-in ではない` プレイヤーを指す
