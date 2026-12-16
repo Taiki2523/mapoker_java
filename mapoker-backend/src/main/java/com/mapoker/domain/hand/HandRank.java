@@ -1,8 +1,5 @@
 package com.mapoker.domain.hand;
 
-import com.fasterxml.jackson.annotation.JsonCreator;
-import com.fasterxml.jackson.annotation.JsonValue;
-
 /**
  * ポーカーハンドの役を表す列挙型です。
  */
@@ -32,7 +29,6 @@ public enum HandRank {
         this.label = label;
     }
 
-    @JsonValue
     public String getLabel() {
         return label;
     }
@@ -44,7 +40,6 @@ public enum HandRank {
      * @return 対応する役
      * @throws IllegalArgumentException 未知のラベルが指定された場合
      */
-    @JsonCreator
     public static HandRank fromLabel(String label) {
         for (HandRank h : values()) {
             if (h.label.equalsIgnoreCase(label)) return h;

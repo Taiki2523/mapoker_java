@@ -1,7 +1,5 @@
 package com.mapoker.domain.hand;
 
-import com.fasterxml.jackson.annotation.JsonValue;
-
 /**
  * プリフロップ（ホールカード 2 枚）の手札分類です。
  */
@@ -20,11 +18,10 @@ public enum PreflopKind {
     }
 
     /**
-     * JSON 表現のラベルを返します。
+     * 分類のラベルを返します。
      *
      * @return {@code pocket_pair} / {@code suited} / {@code offsuit}
      */
-    @JsonValue
     public String getLabel() {
         return label;
     }

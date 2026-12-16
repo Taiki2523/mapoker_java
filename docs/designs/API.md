@@ -332,7 +332,7 @@ DB にはメールアドレスを保存しない（`sub` claim のみ使用）�
 
 `GET /v1/games/{id}?viewer_index=0&spectator=0`
 
-- `viewer_index` は閲覧者の席番号。認証済みの場合はテーブルのメンバーシップから解決した席番号を使う。
+- `viewer_index`: 認証を要求しない `local` プロファイルで未認証の利用者が席を指定するためのインデックス。認証済みの利用者の席はテーブルのメンバーシップから解決する。`local` 以外では未認証リクエストに HTTP 401 を返す。
 - `spectator=1` または `spectator=true` では、全員に公開されるホールカードだけを返す。
 
 ### ハンド開始
@@ -541,7 +541,7 @@ DB にはメールアドレスを保存しない（`sub` claim のみ使用）�
 ```
 
 - `players[].hole` は閲覧者本人に返すカード、または全員に公開されるカードの配列。どちらにも該当しないプレイヤーでは `null`。公開条件は[ホールカード可視性ルール](#ホールカード可視性ルール)を参照。
-- `players[].current_hand`: 閲覧者本人の現在の手。本人以外、観戦者、`viewer_index` 未指定、フォールド後、`showdown` / `finished`、オフライン卓では `null`。ホールのみ（コミュニティ 3 枚未満）は `{ "kind": "pocket_pair" | "suited" | "offsuit", "ranks": [高い方, 低い方] }`、フロップ以降は `best_hand` と同形の `{ "rank", "kickers" }`。使わない項目は出力しない。ロイヤルフラッシュは `StraightFlush`。ランクはカードと同じ 1 文字コード（`A`、`K`、`T`、`2` など）
+- `players[].current_hand`: 閲覧者本人の現在の手。認証済みの利用者の席はテーブルのメンバーシップから解決する。未認証で `viewer_index` による席指定ができるのは、認証を要求しない `local` プロファイルに限る。`local` 以外では、未認証の `GET /v1/games/{id}` は HTTP 401 を返す。本人以外、観戦者、席を解決できない場合（テーブルのメンバーでない認証済みの利用者や `viewer_index` 未指定の未認証の利用者など）、フォールド後、`showdown` / `finished`、オフライン卓では `null`。ホールのみ（コミュニティ 3 枚未満）は `{ "kind": "pocket_pair" | "suited" | "offsuit", "ranks": [高い方, 低い方] }`、フロップ以降は `best_hand` と同形の `{ "rank", "kickers" }`。使わない項目は出力しない。ロイヤルフラッシュは `StraightFlush`。ランクはカードと同じ 1 文字コード（`A`、`K`、`T`、`2` など）
 - `straddle_enabled`: テーブルでストラドルが有効かどうか
 - `straddle_idx`: 現ハンドのストラドラーのインデックス（ストラドルなし = `-1`）
 - `next_utg_idx`: 次のハンドで UTG になるプレイヤーのインデックス（3人未満 = `-1`）

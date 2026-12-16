@@ -18,7 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class DomainImportGuardTest {
 
     @Test
-    void domainImportsOnlyDomainTypesJavaStandardLibraryAndJacksonAnnotations() throws Exception {
+    void domainImportsOnlyDomainTypesJavaStandardLibrary() throws Exception {
         Path domain = Path.of("src/main/java/com/mapoker/domain");
         if (Files.notExists(domain)) {
             domain = Path.of("mapoker-backend").resolve(domain);
@@ -45,7 +45,6 @@ class DomainImportGuardTest {
                     for (ImportTree imported : source.getImports()) {
                         String name = imported.getQualifiedIdentifier().toString();
                         if (!name.startsWith("com.mapoker.domain.")
-                                && !name.startsWith("com.fasterxml.jackson.annotation.")
                                 && !isStandardImport(name, standardPackages)) {
                             violations.add(source.getSourceFile().getName() + ": " + imported.toString().strip());
                         }

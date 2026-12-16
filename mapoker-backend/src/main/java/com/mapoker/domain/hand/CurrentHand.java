@@ -1,6 +1,5 @@
 package com.mapoker.domain.hand;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
 import com.mapoker.domain.PokerConstants;
 import com.mapoker.domain.card.Card;
 import com.mapoker.domain.card.Rank;
@@ -14,15 +13,13 @@ import java.util.Optional;
  * 進行中の本人の現在の手です。
  *
  * <p>コミュニティカードが 3 枚以上のときは {@code rank} と {@code kickers}（{@code best_hand} と同形）、
- * それ未満のときは {@code kind} と {@code ranks}（高い方が先）を持ちます。使わない側は {@code null} で、
- * JSON には出力されません。
+ * それ未満のときは {@code kind} と {@code ranks}（高い方が先）を持ちます。使わない側は {@code null} です。
  *
  * @param rank 役（プリフロップでは null）
  * @param kickers キッカー（プリフロップでは null）
  * @param kind プリフロップの分類（フロップ以降では null）
  * @param ranks プリフロップの 2 枚のランク（フロップ以降では null）
  */
-@JsonInclude(JsonInclude.Include.NON_NULL)
 public record CurrentHand(HandRank rank, List<Rank> kickers, PreflopKind kind, List<Rank> ranks) {
 
     /**

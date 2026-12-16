@@ -51,6 +51,7 @@ import java.util.Random;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.nullValue;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
@@ -122,6 +123,28 @@ class HttpCompatibilityTest extends CompatibilityTestSupport.Mvc {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].players[0].hole").value(nullValue()))
                 .andExpect(jsonPath("$[0].players[0].all_in").value(false));
+    }
+
+    @Test
+    void serializesBothCurrentHandShapesForAuthenticatedViewer() throws Exception {
+        var game = game();
+        game.getPlayers().get(1).setHole(new Card[] {Card.parse("KC"), Card.parse("KD")});
+        when(gameRead.getGame("game")).thenReturn(game);
+        when(tables.findSeatIndexByPublicId("game", PUBLIC_ID)).thenReturn(1);
+        when(tables.getTable("game")).thenReturn(table("ring"));
+
+        mvc.perform(get("/v1/games/game").with(user(PUBLIC_ID)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.players[0].current_hand").value(nullValue()))
+                .andExpect(jsonPath("$.players[1].current_hand")
+                        .value(is(Map.of("kind", "pocket_pair", "ranks", List.of("K", "K")))));
+
+        game.setCommunity(List.of(Card.parse("KH"), Card.parse("9D"), Card.parse("5H")));
+        mvc.perform(get("/v1/games/game").param("viewer_index", "0").with(user(PUBLIC_ID)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.players[0].current_hand").value(nullValue()))
+                .andExpect(jsonPath("$.players[1].current_hand")
+                        .value(is(Map.of("rank", "ThreeOfAKind", "kickers", List.of("K", "9", "5")))));
     }
 
     @Test
