@@ -67,6 +67,7 @@ public class GameState {
     private OddChipRule oddChipRule;
     private boolean raiseOpen;
     private ShowdownResult lastShowdown;
+    private LastAction lastAction;
     private boolean foldWin = false;
     private int ante = 0;
     private boolean straddleEnabled = false;
@@ -199,6 +200,7 @@ public class GameState {
         status = GameStatus.IN_PROGRESS;
         foldWin = false;
         lastShowdown = null;
+        lastAction = null;
         showdownDeclarations.clear();
         community.clear();
         deckPos = 0;
@@ -345,7 +347,7 @@ public class GameState {
         return result;
     }
 
-    public void applyAction(int playerIndex, Action action) {
+    public Action applyAction(int playerIndex, Action action) {
         if (status != GameStatus.IN_PROGRESS)
             throw new IllegalStateException("game not in progress");
         if (playerIndex != currentPlayer)
@@ -357,6 +359,7 @@ public class GameState {
                 p.getStack(), p.getContributed(), p.isFolded(), p.isAllIn(), acted[playerIndex]);
         ActionValidator.validate(table, playerState, action);
 
+        int previousContribution = p.getContributed();
         switch (action.type()) {
             case FOLD -> {
                 players.get(playerIndex).setFolded(true);
@@ -407,6 +410,13 @@ public class GameState {
             }
         }
 
+        int amount = switch (action.type()) {
+            case CALL -> p.getContributed() - previousContribution;
+            case BET, RAISE, ALL_IN -> p.getContributed();
+            default -> 0;
+        };
+        Action applied = Action.of(action.type(), amount);
+
         // If only 1 non-folded player remains, auto-resolve
         if (remainingActive() <= 1) {
             List<Integer> winners = remainingIndexes();
@@ -415,7 +425,7 @@ public class GameState {
             lastShowdown = result;
             foldWin = true;
             applyPayouts(payouts);
-            return;
+            return applied;
         }
 
         if (isBettingRoundComplete()) {
@@ -425,17 +435,18 @@ public class GameState {
                     advanceStreet();
                 }
                 status = GameStatus.SHOWDOWN;
-                return;
+                return applied;
             }
             if (street == Street.RIVER) {
                 status = GameStatus.SHOWDOWN;
-                return;
+                return applied;
             }
             advanceStreet();
-            return;
+            return applied;
         }
 
         currentPlayer = nextToAct(currentPlayer);
+        return applied;
     }
 
     public ShowdownResult resolveShowdown() {
@@ -842,6 +853,10 @@ public class GameState {
     public OddChipRule getOddChipRule() { return oddChipRule; }
     public boolean isRaiseOpen() { return raiseOpen; }
     public boolean isFoldWin() { return foldWin; }
+    public LastAction getLastAction() { return lastAction; }
+
+    public void setLastAction(LastAction lastAction) { this.lastAction = lastAction; }
+
     public ShowdownResult getLastShowdown() { return lastShowdown; }
     public void setStatus(GameStatus status) { this.status = status; }
     public void setPlayers(List<Player> players) { this.players = players; }

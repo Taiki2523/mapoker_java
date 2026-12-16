@@ -5,6 +5,7 @@ import com.mapoker.domain.card.Card;
 import com.mapoker.domain.card.Rank;
 import com.mapoker.domain.game.GameState;
 import com.mapoker.domain.game.GameStatus;
+import com.mapoker.domain.game.LastAction;
 import com.mapoker.domain.game.OddChipRule;
 import com.mapoker.domain.game.Player;
 import com.mapoker.domain.game.ShowdownResult;
@@ -36,6 +37,7 @@ import java.util.List;
  * @param canStartHand ハンド開始可否
  * @param viewerMembershipActive 閲覧者の参加状態
  * @param canRebuy リバイ可否
+ * @param lastAction 直近プレイヤー行動
  * @param lastShowdown 直近ショーダウン結果
  * @param ante アンティ額（0 でアンティなし）
  * @param straddleEnabled ストラドル機能が有効かどうか
@@ -60,6 +62,7 @@ public record GameResponse(
         @JsonProperty("can_start_hand") boolean canStartHand,
         @JsonProperty("viewer_membership_active") boolean viewerMembershipActive,
         @JsonProperty("can_rebuy") boolean canRebuy,
+        @JsonProperty("last_action") LastActionDto lastAction,
         @JsonProperty("last_showdown") ShowdownDto lastShowdown,
         int ante,
         @JsonProperty("straddle_enabled") boolean straddleEnabled,
@@ -67,6 +70,8 @@ public record GameResponse(
         @JsonProperty("next_utg_idx") int nextUtgIdx,
         @JsonProperty("showdown_declarations") java.util.Map<Integer, Boolean> showdownDeclarations
 ) {
+    public record LastActionDto(int seq, @JsonProperty("player_index") int playerIndex, String type, int amount) {}
+
     /**
      * プレイヤー表示 DTO です。
      *
@@ -186,12 +191,15 @@ public record GameResponse(
                     sr.payouts());
         }
 
+        LastAction action = g.getLastAction();
+        LastActionDto lastAction = action == null ? null
+                : new LastActionDto(action.seq(), action.playerIndex(), action.type().getLabel(), action.amount());
         return new GameResponse(
                 g.getId(), g.getStatus(), g.getStreet(),
                 g.getButtonIndex(), g.getSmallBlindIdx(), g.getBigBlindIdx(), g.getCurrentPlayer(),
                 g.getCurrentBet(), g.getLastRaiseSize(), g.getBigBlindSize(),
                 g.getPot(), playerResponses, g.getCommunity(), g.getOddChipRule(),
-                canStartHand, viewerMembershipActive, canRebuy, showdownDto,
+                canStartHand, viewerMembershipActive, canRebuy, lastAction, showdownDto,
                 g.getAnte(), g.isStraddleEnabled(), g.getStraddleIdx(), g.computeNextUtgIdx(),
                 g.getShowdownDeclarations().isEmpty() ? null : g.getShowdownDeclarations());
     }
