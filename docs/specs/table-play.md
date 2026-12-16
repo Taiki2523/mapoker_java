@@ -20,6 +20,7 @@
 
 ## 契約（API・データ形式）
 
+- ゲーム状態の取得、アクションの応答、全員向けの配信は、直近に適用されたプレイヤーの行動を `last_action`（`seq`、`player_index`、`type`、`amount`）で返す。`type` は `fold` / `check` / `call` / `bet` / `raise` / `all_in`。`amount` は `fold` と `check` が 0、`call` がその行動で実際に出した額、`bet` / `raise` / `all_in` がそのストリートの合計額である。`seq` はゲームを通して単調に増える。新しいハンドの開始、オフライン卓では `null` で、ブラインド、アンティ、ショーダウン、配当は含めない。値は `games.last_action` に保存する。
 - `POST /v1/games/{id}/showdown` は、すでに `finished` なら何も変えず確定済みの `last_showdown` を返す（冪等）。`showdown` のまま止まっているオンラインのハンドは、この呼び出しで解決する。
 - `GET /v1/games/{id}` の `players[].current_hand` と、WebSocket `/user/queue/hole-cards` の `current_hand` は同じ形式である。ホールのみは `{kind, ranks}`、フロップ以降は `best_hand` と同形の `{rank, kickers}` で、使わない項目は出力しない。全員向けの `/topic/tables/{id}/game` には含めない。ランクはカードと同じ 1 文字コードである。詳細は `docs/designs/API.md`。
 - `all_in` 後の合計拠出額（現在の拠出額＋残りスタック）が現在のベット額以下なら、ベッティングが再オープンされていなくてもコール相当として許可する。

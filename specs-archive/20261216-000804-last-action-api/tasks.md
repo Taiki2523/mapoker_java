@@ -44,7 +44,7 @@
 - [X] T015 [P] `games.last_action` の列を追記する（`docs/designs/db_schema.md`、必要なら `docs/designs/FLYWAY.md` の履歴）
 - [X] T016 [P] 現在の振る舞いとして、吹き出しが API の値で表示されること、初回は出ないことを追記する。「由来」に `20261216-000804-last-action-api` を足す（`docs/specs/table-play.md`）
 - [x] T017 `./mvnw -q -o spotless:check test` と `npm run lint`・`npm test`・`npm run build` を実行する。フロントの 3 チェックは通過。バックエンドは Spotless を解決できず終了コード 1。Java エージェントを明示しローカルポートを必要とする既存の 2 テストを除いた `test` は通過。PostgreSQL 統合テストは Docker にアクセスできず未実行。
-- [ ] T018 `quickstart.md` の 2 を `local` で確認し、`.specify/feature.json` が存在しない Feature を指さないことを確認する
+- [x] T018 `quickstart.md` の 2 を `local` で確認し、`.specify/feature.json` が存在しない Feature を指さないことを確認する
 - [x] T019 `./harness/verify.sh` を実行し、失敗したチェックと終了コードを報告する
 
 > 全タスク完了後、別手順として `/spec-archive` を行う。
@@ -57,3 +57,7 @@
 ### Parallel Opportunities
 
 - T002 と T004、T006 と T008、T010、T014〜T016
+
+## Phase 7: Convergence
+
+- [x] T020 `docs/specs/table-play.md` の契約節に、`last_action` の応答・配信経路、形式、種別ごとの金額の意味、`games.last_action` への永続化とハンド開始時のリセットを反映し、詳細は `docs/designs/API.md` と `docs/designs/db_schema.md` を参照できるようにする（FR-010 / partial）。
