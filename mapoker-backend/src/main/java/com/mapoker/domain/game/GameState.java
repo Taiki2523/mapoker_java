@@ -4,6 +4,7 @@ import com.mapoker.domain.PokerConstants;
 import com.mapoker.domain.card.Card;
 import com.mapoker.domain.card.Deck;
 import com.mapoker.domain.card.Rank;
+import com.mapoker.domain.hand.CurrentHand;
 import com.mapoker.domain.hand.HandEvaluator;
 import com.mapoker.domain.hand.HandRank;
 import com.mapoker.domain.hand.HandValue;
@@ -18,6 +19,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
 
@@ -804,6 +806,26 @@ public class GameState {
     public int getDeckPos() { return deckPos; }
     public void setDeckPos(int deckPos) { this.deckPos = deckPos; }
     public List<Card> getCommunity() { return community; }
+
+    /**
+     * 指定プレイヤーの現在の手を返します。
+     *
+     * <p>ハンド進行中（{@code IN_PROGRESS}）で、フォールドしておらず、ホールカードが配られている場合のみ値を返します。
+     * ショーダウン以降は {@code last_showdown} が役を示すため返しません。
+     *
+     * @param playerIndex プレイヤーのインデックス
+     * @return 現在の手。条件を満たさない場合は空
+     */
+    public Optional<CurrentHand> currentHandOf(int playerIndex) {
+        if (status != GameStatus.IN_PROGRESS || playerIndex < 0 || playerIndex >= players.size()) {
+            return Optional.empty();
+        }
+        Player p = players.get(playerIndex);
+        if (p.isFolded() || p.getHole() == null) {
+            return Optional.empty();
+        }
+        return CurrentHand.evaluate(List.of(p.getHole()), community);
+    }
     public int getPot() { return pot; }
     public void setPot(int pot) { this.pot = pot; }
     public int getButtonIndex() { return buttonIndex; }

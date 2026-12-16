@@ -525,13 +525,14 @@ DB にはメールアドレスを保存しない（`sub` claim のみ使用）�
       "contributed": 20,
       "folded": false,
       "all_in": false,
-      "hole": ["AS", "KH"]
+      "hole": ["AS", "KH"],
+      "current_hand": { "kind": "offsuit", "ranks": ["A", "K"] }
     }
   ],
   "community": ["2S", "3S", "4S"],
   "last_showdown": {
     "winners": [0],
-    "best_hand": { "rank": "Flush", "kickers": [14, 10, 8, 5, 3] },
+    "best_hand": { "rank": "Flush", "kickers": ["A", "T", "8", "5", "3"] },
     "payouts": [200, 0]
   },
   "showdown_declarations": { "0": true, "1": false }
@@ -539,6 +540,7 @@ DB にはメールアドレスを保存しない（`sub` claim のみ使用）�
 ```
 
 - `hole` はリクエストした閲覧者に見せてよい場合のみ含む
+- `players[].current_hand`: 閲覧者本人の現在の手。本人以外、観戦者、`viewer_index` 未指定、フォールド後、`showdown` / `finished`、オフライン卓では `null`。ホールのみ（コミュニティ 3 枚未満）は `{ "kind": "pocket_pair" | "suited" | "offsuit", "ranks": [高い方, 低い方] }`、フロップ以降は `best_hand` と同形の `{ "rank", "kickers" }`。使わない項目は出力しない。ロイヤルフラッシュは `StraightFlush`。ランクはカードと同じ 1 文字コード（`A`、`K`、`T`、`2` など）
 - ショーダウン / フィニッシュ（フォールドウィン以外）では全プレイヤーのホールカードを公開
 - `straddle_enabled`: テーブルでストラドルが有効かどうか
 - `straddle_idx`: 現ハンドのストラドラーのインデックス（ストラドルなし = `-1`）
@@ -657,7 +659,7 @@ REST API とは別に、サーバー側からのリアルタイム push に WebS
 |---|---|---|
 | `/topic/tables/{tableId}/game` | 全員（broadcast） | ゲーム状態変化（ホールカードは全マスク） |
 | `/topic/tables/{tableId}/members` | 全員（broadcast） | ロスター変化 |
-| `/user/queue/hole-cards` | 本人のみ（個別 push） | 自分のホールカード |
+| `/user/queue/hole-cards` | 本人のみ（個別 push） | 自分のホールカードと現在の手（ハンド開始時と、状態配信のたび） |
 
 ### ペイロード
 
@@ -686,9 +688,12 @@ REST API とは別に、サーバー側からのリアルタイム push に WebS
 {
   "tableId": "uuid",
   "seatIndex": 1,
-  "hole": ["AS", "KH"]
+  "hole": ["AS", "KH"],
+  "current_hand": { "kind": "offsuit", "ranks": ["A", "K"] }
 }
 ```
+
+- `current_hand`: `GameResponse.players[].current_hand` と同じ形式。値がない状態（フォールド後、ショーダウン後、オフライン卓）では `null`。全員向け `/topic/tables/{tableId}/game` には含まれない。
 
 ### セキュリティ
 

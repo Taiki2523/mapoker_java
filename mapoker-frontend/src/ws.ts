@@ -1,6 +1,7 @@
 import { Client } from '@stomp/stompjs'
 import { fetchCsrfHeaders } from './api'
 import type { IMessage } from '@stomp/stompjs'
+import type { CurrentHand } from './types'
 
 export interface GameBroadcastPayload {
   game: unknown
@@ -16,6 +17,7 @@ export interface HoleCardsPayload {
   tableId: string
   seatIndex: number
   hole: string[]
+  current_hand?: CurrentHand | null
 }
 
 export function createStompClient(): Client {

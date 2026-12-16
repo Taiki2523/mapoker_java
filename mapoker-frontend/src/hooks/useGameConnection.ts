@@ -69,7 +69,10 @@ export function useGameConnection(gameId: string, cb: Callbacks) {
             const prevHole = prev.players[i]?.hole
             const hasKnownCards = Array.isArray(prevHole) &&
               prevHole.some((c) => c && c !== '??' && c !== '--')
-            return hasKnownCards ? { ...p, hole: prevHole } : p
+            // 全員向け更新は本人の current_hand を持たない。本人宛通知で上書きされるまで直前の値を保つ
+            const prevHand = prev.players[i]?.current_hand
+            const merged = prevHand && p.current_hand == null ? { ...p, current_hand: prevHand } : p
+            return hasKnownCards ? { ...merged, hole: prevHole } : merged
           })
           return { ...nextGame, players }
         })
@@ -82,7 +85,9 @@ export function useGameConnection(gameId: string, cb: Callbacks) {
         cb.setGame((prev) => {
           if (!prev) return prev
           const players = prev.players.map((p, i) =>
-            i === payload.seatIndex ? { ...p, hole: payload.hole } : p
+            i === payload.seatIndex
+              ? { ...p, hole: payload.hole, current_hand: payload.current_hand ?? null }
+              : p
           )
           return { ...prev, players }
         })

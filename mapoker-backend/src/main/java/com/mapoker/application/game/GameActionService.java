@@ -221,6 +221,8 @@ public class GameActionService {
         GameEventPublisher pub = eventPublisherProvider.getIfAvailable();
         if (pub != null) {
             pub.publishGameState(tableId, state, streetRevealedAt);
+            // 本人の current_hand はストリートやフォールドで変わるため、状態配信のたびに本人宛にも送る
+            pub.publishHoleCards(tableId, state);
         }
     }
 
