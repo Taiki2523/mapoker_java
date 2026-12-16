@@ -9,6 +9,7 @@ import com.mapoker.application.table.TableQueryService;
 import com.mapoker.domain.card.Card;
 import com.mapoker.domain.game.GameState;
 import com.mapoker.domain.game.GameStatus;
+import com.mapoker.domain.game.LastAction;
 import com.mapoker.domain.game.Player;
 import com.mapoker.domain.game.ShowdownResult;
 import com.mapoker.domain.rules.Action;
@@ -56,12 +57,16 @@ public class GameActionService {
     public GameState applyAction(String id, int playerIndex, ActionType type, int amount) {
         GameState state = readService.getGame(id);
         Street streetBefore = state.getStreet();
-        state.applyAction(playerIndex, Action.of(type, amount));
+        Action applied = state.applyAction(playerIndex, Action.of(type, amount));
         Instant streetRevealedAt = state.getStreet() != streetBefore ? Instant.now() : null;
         ActionRecord record = new ActionRecord(
                 gameRepository.findActionsByGameId(id).size() + 1,
                 playerIndex, type, amount);
-        if (state.getStatus() == GameStatus.SHOWDOWN && !isOfflineTable(id)) {
+        boolean offline = isOfflineTable(id);
+        if (!offline) {
+            state.setLastAction(new LastAction(record.seq(), playerIndex, applied.type(), applied.amount()));
+        }
+        if (state.getStatus() == GameStatus.SHOWDOWN && !offline) {
             // オンライン卓は最後のアクションと同じ処理で解決し、状態・スタック・アクション記録を一度に確定する
             ShowdownResult result = state.resolveShowdown();
             state.applyPayouts(result.payouts());

@@ -1,9 +1,11 @@
 package com.mapoker.infrastructure.persistence;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.mapoker.application.game.ActionRecord;
 import com.mapoker.application.ports.GameRepository;
 import com.mapoker.domain.card.Card;
 import com.mapoker.domain.game.GameState;
+import com.mapoker.domain.game.LastAction;
 import com.mapoker.domain.game.GameStatus;
 import com.mapoker.domain.game.OddChipRule;
 import com.mapoker.domain.game.Player;
@@ -232,6 +234,7 @@ public class PostgresGameRepository implements GameRepository {
                   straddle_enabled = ?,
                   next_hand_straddle = ?,
                   showdown_declarations = CAST(? AS jsonb),
+                  last_action     = CAST(? AS jsonb),
                   updated_at      = CURRENT_TIMESTAMP
                 WHERE id = ?
                 """,
@@ -257,6 +260,7 @@ public class PostgresGameRepository implements GameRepository {
                 s.isStraddleEnabled(),
                 s.isNextHandStraddle(),
                 !s.getShowdownDeclarations().isEmpty() ? toJson(s.getShowdownDeclarations()) : null,
+                s.getLastAction() == null ? null : toJson(LastActionRow.from(s.getLastAction())),
                 id);
     }
 
@@ -338,6 +342,10 @@ public class PostgresGameRepository implements GameRepository {
         Object sdRaw = row.get("last_showdown");
         if (sdRaw != null) {
             s.setLastShowdown(fromJson(str(sdRaw), ShowdownResult.class));
+        }
+        Object lastActionRaw = row.get("last_action");
+        if (lastActionRaw != null) {
+            s.setLastAction(fromJson(str(lastActionRaw), LastActionRow.class).toDomain());
         }
         Object anteRaw = row.get("ante");
         if (anteRaw != null) {
@@ -421,5 +429,15 @@ public class PostgresGameRepository implements GameRepository {
             if (s.getLabel().equals(label)) return s;
         }
         throw new IllegalArgumentException("Unknown street: " + label);
+    }
+
+    private record LastActionRow(int seq, @JsonProperty("player_index") int playerIndex, String type, int amount) {
+        static LastActionRow from(LastAction action) {
+            return new LastActionRow(action.seq(), action.playerIndex(), action.type().getLabel(), action.amount());
+        }
+
+        LastAction toDomain() {
+            return new LastAction(seq, playerIndex, ActionType.fromLabel(type), amount);
+        }
     }
 }

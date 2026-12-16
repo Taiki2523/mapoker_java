@@ -17,6 +17,7 @@ import com.mapoker.application.table.TableRecord;
 import com.mapoker.domain.card.Card;
 import com.mapoker.domain.card.Rank;
 import com.mapoker.domain.game.GameState;
+import com.mapoker.domain.game.LastAction;
 import com.mapoker.domain.game.Player;
 import com.mapoker.domain.game.ShowdownResult;
 import com.mapoker.domain.hand.HandRank;
@@ -86,6 +87,7 @@ class PostgresPersistenceIntegrationTest extends CompatibilityTestSupport.Postgr
         );
 
         var started = gameLifecycle.startHand(game.getId(), 10);
+        assertThat(gameService.getGame(game.getId()).getLastAction()).isNull();
         int actor = started.getCurrentPlayer();
         var nextState = gameAction.applyAction(game.getId(), actor, ActionType.CALL, 0);
         var reloaded = gameService.getGame(game.getId());
@@ -94,6 +96,10 @@ class PostgresPersistenceIntegrationTest extends CompatibilityTestSupport.Postgr
         assertThat(reloaded.getPlayers()).hasSize(2);
         assertThat(reloaded.getPlayers()).allSatisfy(player -> assertThat(player.getHole()).hasSize(2));
         assertThat(gameService.getActions(game.getId())).hasSize(1);
+        assertThat(reloaded.getLastAction()).isEqualTo(new LastAction(1, actor, ActionType.CALL, 5));
+        gameAction.applyAction(game.getId(), reloaded.getCurrentPlayer(), ActionType.FOLD, 0);
+        gameLifecycle.startHand(game.getId(), 10);
+        assertThat(gameService.getGame(game.getId()).getLastAction()).isNull();
     }
 
     @Test

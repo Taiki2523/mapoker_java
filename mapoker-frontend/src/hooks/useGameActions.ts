@@ -9,7 +9,7 @@ type Callbacks = {
   game: GameState | null
   doStraddle: boolean
   setDoStraddle: (v: boolean) => void
-  setGame: (g: GameState) => void
+  acceptGame: (g: GameState) => boolean
   setShowdown: (s: Showdown | null) => void
   setLoading: (v: boolean) => void
   setError: (e: string) => void
@@ -54,7 +54,7 @@ export function useGameActions(cb: Callbacks) {
     cb.setError('')
     try {
       const data = await apiSendAction(cb.gameId, seat, type, amount)
-      cb.setGame(data)
+      if (!cb.acceptGame(data)) return
       cb.setShowdown(data.last_showdown ?? null)
       await cb.refreshGame(cb.gameId)
     } catch (err) {

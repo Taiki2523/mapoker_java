@@ -7,6 +7,8 @@ import com.mapoker.application.table.TableMemberRecord;
 import com.mapoker.application.table.TableQueryService;
 import com.mapoker.domain.card.Card;
 import com.mapoker.domain.game.GameState;
+import com.mapoker.domain.game.LastAction;
+import com.mapoker.domain.rules.ActionType;
 import com.mapoker.domain.game.GameStatus;
 import com.mapoker.domain.game.OddChipRule;
 import com.mapoker.domain.game.Player;
@@ -144,6 +146,7 @@ class StompCompatibilityTest extends CompatibilityTestSupport.Mvc {
         game.getPlayers().get(0).setHole(new Card[]{Card.parse("AS"), Card.parse("TH")});
         game.getPlayers().get(1).setHole(new Card[]{Card.parse("KC"), Card.parse("QD")});
 
+        game.setLastAction(new LastAction(1, 1, ActionType.CALL, 5));
         publisher.publishGameState("table-1", game, REVEALED_AT);
         publisher.publishHoleCards("table-1", game);
         publisher.publishMembers("table-1", members);
@@ -157,6 +160,8 @@ class StompCompatibilityTest extends CompatibilityTestSupport.Mvc {
         var progress = body(published.get(0), GAME);
         assertThat(progress.<Map<String, Object>>read("$")).containsOnlyKeys("game", "streetRevealedAt");
         assertThat(progress.<String>read("$.game.id")).isEqualTo("table-1");
+        assertThat(progress.<Map<String, Object>>read("$.game.last_action"))
+                .isEqualTo(Map.of("seq", 1, "player_index", 1, "type", "call", "amount", 5));
         assertThat(progress.<String>read("$.game.status")).isEqualTo("in_progress");
         assertThat(progress.<Integer>read("$.game.current_player")).isIn(0, 1);
         assertThat(progress.<String>read("$.streetRevealedAt")).isEqualTo("2026-01-02T03:04:05Z");
