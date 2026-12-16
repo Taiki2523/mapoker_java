@@ -4,6 +4,7 @@ import com.mapoker.domain.card.Card;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class HandEvaluatorTest {
 
@@ -89,5 +90,29 @@ class HandEvaluatorTest {
         HandValue flush = HandEvaluator.eval5(cards("AS", "KS", "QS", "JS", "9S"));
         HandValue straight = HandEvaluator.eval5(cards("9S", "8H", "7D", "6C", "5S"));
         assertThat(flush.compareTo(straight)).isGreaterThan(0);
+    }
+
+    @Test
+    void evalBestHandlesFiveSixAndSevenCards() {
+        assertThat(HandEvaluator.evalBest(cards("AS", "KS", "QS", "JS", "TS")).rank())
+                .isEqualTo(HandRank.STRAIGHT_FLUSH);
+        assertThat(HandEvaluator.evalBest(cards("AS", "AH", "2D", "5C", "9H", "KD")).rank())
+                .isEqualTo(HandRank.ONE_PAIR);
+        assertThat(HandEvaluator.evalBest(cards("AS", "AH", "AD", "AC", "9H", "KD", "2C")).rank())
+                .isEqualTo(HandRank.FOUR_OF_A_KIND);
+    }
+
+    @Test
+    void evalBestMatchesEval7() {
+        Card[] seven = cards("AS", "KS", "QS", "2D", "7C", "JS", "TS");
+        assertThat(HandEvaluator.evalBest(seven)).isEqualTo(HandEvaluator.eval7(seven));
+    }
+
+    @Test
+    void evalBestRejectsUnsupportedSizes() {
+        assertThrows(IllegalArgumentException.class,
+                () -> HandEvaluator.evalBest(cards("AS", "KS", "QS", "JS")));
+        assertThrows(IllegalArgumentException.class,
+                () -> HandEvaluator.evalBest(cards("AS", "KS", "QS", "JS", "TS", "9S", "8S", "7S")));
     }
 }
