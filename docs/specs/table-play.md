@@ -21,6 +21,9 @@
 
 - `POST /v1/games/{id}/showdown` は、すでに `finished` なら何も変えず確定済みの `last_showdown` を返す（冪等）。`showdown` のまま止まっているオンラインのハンドは、この呼び出しで解決する。
 - `GET /v1/games/{id}` の `players[].current_hand` と、WebSocket `/user/queue/hole-cards` の `current_hand` は同じ形式である。ホールのみは `{kind, ranks}`、フロップ以降は `best_hand` と同形の `{rank, kickers}` で、使わない項目は出力しない。全員向けの `/topic/tables/{id}/game` には含めない。ランクはカードと同じ 1 文字コードである。詳細は `docs/designs/API.md`。
+- `all_in` 後の合計拠出額（現在の拠出額＋残りスタック）が現在のベット額以下なら、ベッティングが再オープンされていなくてもコール相当として許可する。
+- 合計拠出額が現在のベット額を超える `all_in` は、`raiseOpen=false` のとき、行動済みのプレイヤーには `cannot all-in: betting not reopened` を返して拒否し、未行動のプレイヤーには許可する。
+- 許可された `all_in` によるレイズが最小レイズ未満の場合、`raiseOpen` は `false` になり、行動済みのプレイヤーに対してベッティングは再オープンされない。
 
 - 設定はブラウザの `localStorage` の `mapoker_turn_sound` に JSON で保存し、再読み込み時に復元する。`enabled` は真偽値で既定値は `false`。`volume` は 0〜1 の数値で既定値は `0.5`。範囲外の有限値は 0〜1 に丸め、不正な値には項目ごとの既定値を使う。設定はサーバーに送信しない。
 

@@ -353,7 +353,8 @@ public class GameState {
 
         Player p = players.get(playerIndex);
         TableState table = new TableState(street, bigBlindSize, currentBet, lastRaiseSize, raiseOpen);
-        PlayerState playerState = new PlayerState(p.getStack(), p.getContributed(), p.isFolded(), p.isAllIn());
+        PlayerState playerState = new PlayerState(
+                p.getStack(), p.getContributed(), p.isFolded(), p.isAllIn(), acted[playerIndex]);
         ActionValidator.validate(table, playerState, action);
 
         switch (action.type()) {
