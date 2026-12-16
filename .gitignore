@@ -49,7 +49,6 @@ mapoker-frontend/build/
 # Environment variables & Secrets
 .env
 .env.local
-.env.prd
 .env.*.local
 .env.production.local
 

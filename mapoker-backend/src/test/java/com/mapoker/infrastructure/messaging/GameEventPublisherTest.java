@@ -16,6 +16,7 @@ import com.mapoker.domain.game.GameStatus;
 import com.mapoker.domain.game.OddChipRule;
 import com.mapoker.domain.game.Player;
 import com.mapoker.domain.hand.PreflopKind;
+import com.mapoker.interfaces.ws.dto.GameBroadcastPayload;
 import com.mapoker.interfaces.ws.dto.HoleCardsPayload;
 import java.time.Instant;
 import java.util.List;
@@ -101,10 +102,47 @@ class GameEventPublisherTest {
     void broadcastDoesNotCarryAnyCurrentHand() {
         tableOfType("ring");
         publisher.publishGameState("t1", game());
+        assertThat(broadcast().game().players())
+                .allSatisfy(p -> assertThat(p.currentHand()).isNull());
+    }
+
+    @Test
+    void broadcastOmitsHoleCardsWhileBettingIsOpen() {
+        tableOfType("ring");
+        publisher.publishGameState("t1", gameWithAllInBlind());
+
+        var response = broadcast().game();
+        assertThat(response.status()).isEqualTo(GameStatus.IN_PROGRESS);
+        assertThat(response.players()).allSatisfy(player -> assertThat(player.hole()).isNull());
+    }
+
+    @Test
+    void broadcastIncludesPublicHoleCardsWhenBettingIsClosed() {
+        tableOfType("ring");
+        GameState game = gameWithAllInBlind();
+        game.getPlayers().get(0).setFolded(true);
+        publisher.publishGameState("t1", game);
+
+        var response = broadcast().game();
+        assertThat(response.status()).isEqualTo(GameStatus.IN_PROGRESS);
+        assertThat(response.players()).hasSize(3);
+        assertThat(response.players().get(0).hole()).isNull();
+        assertThat(response.players().get(1).hole()).containsExactly(game.getPlayers().get(1).getHole());
+        assertThat(response.players().get(2).hole()).isNull();
+    }
+
+    private GameState gameWithAllInBlind() {
+        GameState game = GameState.newGame(
+                List.of(new Player("p1", 100), new Player("p2", 5), new Player("p3", 100)),
+                2, 10, new Random(1), OddChipRule.LOW_INDEX);
+        game.startHand(10);
+        assertThat(game.getPlayers().get(1).isAllIn()).isTrue();
+        return game;
+    }
+
+    private GameBroadcastPayload broadcast() {
         ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
         verify(messaging).convertAndSend(eq("/topic/tables/t1/game"), captor.capture());
-        var payload = (com.mapoker.interfaces.ws.dto.GameBroadcastPayload) captor.getValue();
-        assertThat(payload.game().players())
-                .allSatisfy(p -> assertThat(p.currentHand()).isNull());
+        return (GameBroadcastPayload) captor.getValue();
     }
 }

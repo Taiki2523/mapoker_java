@@ -168,7 +168,7 @@ class HttpCompatibilityTest extends CompatibilityTestSupport.Mvc {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("showdown"))
                 .andExpect(jsonPath("$.players[0].folded").value(true))
-                .andExpect(jsonPath("$.players[0].hole[0]").value("AS"))
+                .andExpect(jsonPath("$.players[0].hole").value(nullValue()))
                 .andExpect(jsonPath("$.players[1].hole[0]").value("KC"));
 
         game.setStatus(GameStatus.FINISHED);
