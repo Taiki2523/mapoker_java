@@ -156,6 +156,40 @@ docker compose logs -f
 
 ---
 
+### make での操作
+
+プロジェクトルートの `Makefile` に、よく使う操作をまとめている。`ENV` で読み込む環境ファイルを切り替える。
+
+| `ENV` | 読み込むファイル | 用途 |
+|---|---|---|
+| `local`（既定） | `.env.local` | ローカル開発 |
+| それ以外（例: `prd`） | `.env` | 本番 |
+
+| コマンド | 内容 |
+|---|---|
+| `make up` | 起動する。イメージは pull しない |
+| `make down` | 停止してコンテナを削除する（ボリュームは残る） |
+| `make pull` | レジストリから最新のイメージを取得する |
+| `make build` | ローカルでイメージを `--no-cache` でビルドする |
+| `make rebuild` | ビルド → 停止 → アップロード先作成 → 起動 |
+| `make deploy` | pull → 停止 → アップロード先作成 → 起動（本番の更新用） |
+| `make setup` | アップロード先（`UPLOADS_LOCATION`、未設定なら `/srv/mapoker/data/uploads`）の `avatars/` を作る |
+| `make logs` | ログを追う |
+| `make ps` | コンテナの状態を表示する |
+
+```bash
+# ローカルで latest イメージを最新にする（up は pull しないため、手動で pull が要る）
+make pull
+make up
+
+# 本番サーバーで更新する（停止を伴う）
+make deploy ENV=prd
+```
+
+`docker compose up -d` は、同名のタグがローカルにあれば pull しない。`latest` が古いままのときは `make pull` を実行する。素の `docker compose up -d` は `.env`（本番用）を自動で読み込むので、ローカルでは `make` か `--env-file .env.local` を使う。
+
+---
+
 ## ネットワーク構成
 
 ### Docker 内部ネットワーク
