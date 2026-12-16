@@ -367,11 +367,8 @@ public class GameState {
             }
             case CHECK -> acted[playerIndex] = true;
             case CALL -> {
-                int target = action.amount();
-                if (target == 0) {
-                    target = Math.min(currentBet, p.getContributed() + p.getStack());
-                }
-                commitBet(playerIndex, target);
+                // 金額指定（追加で払う額）は検証済みのため、自動コールと同じ合計拠出額にする
+                commitBet(playerIndex, Math.min(currentBet, p.getContributed() + p.getStack()));
                 acted[playerIndex] = true;
             }
             case BET -> {

@@ -250,4 +250,37 @@ class GameStateBettingTest {
         GameState g = game2P(100, 100);
         assertThat(g.canStartHand()).isTrue();
     }
+
+    // -----------------------------------------------------------------------
+    // call：金額指定は追加で払う額
+    // -----------------------------------------------------------------------
+
+    @Test
+    void explicitCallAddsAmountToExistingContribution() {
+        GameState g = game2P(100, 100);
+        g.startHand(10);
+        int smallBlind = g.getCurrentPlayer();
+
+        g.applyAction(smallBlind, Action.of(ActionType.CALL, 5));
+
+        Player p = g.getPlayers().get(smallBlind);
+        assertThat(p.getContributed()).isEqualTo(10);
+        assertThat(p.getStack()).isEqualTo(90);
+        assertThat(p.isAllIn()).isFalse();
+        assertThat(g.getPot()).isEqualTo(20);
+    }
+
+    @Test
+    void explicitShortCallPutsPlayerAllIn() {
+        GameState g = game2P(30, 100);
+        g.startHand(10);
+        g.applyAction(1, Action.of(ActionType.RAISE, 60));
+
+        g.applyAction(0, Action.of(ActionType.CALL, 20));
+
+        Player p = g.getPlayers().get(0);
+        assertThat(p.getStack()).isZero();
+        assertThat(p.isAllIn()).isTrue();
+        assertThat(g.getPot()).isEqualTo(90);
+    }
 }
