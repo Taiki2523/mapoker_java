@@ -99,9 +99,6 @@ export const apiSendAction = (gameId: string, playerIndex: number, type: string,
     body: JSON.stringify({ player_index: playerIndex, action: { type, amount } }),
   })
 
-export const apiShowdown = (gameId: string) =>
-  fetchJSON<Showdown>(`/v1/games/${gameId}/showdown`, { method: 'POST' })
-
 export const apiOfflineShowdown = (gameId: string, declaredWinners: number[]) =>
   fetchJSON<Showdown>(`/v1/games/${gameId}/showdown`, {
     method: 'POST',
