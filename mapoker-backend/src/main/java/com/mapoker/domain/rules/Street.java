@@ -1,7 +1,5 @@
 package com.mapoker.domain.rules;
 
-import com.fasterxml.jackson.annotation.JsonValue;
-
 /**
  * ベッティングストリートを表す列挙型です。
  */
@@ -21,7 +19,6 @@ public enum Street {
         this.label = label;
     }
 
-    @JsonValue
     public String getLabel() {
         return label;
     }

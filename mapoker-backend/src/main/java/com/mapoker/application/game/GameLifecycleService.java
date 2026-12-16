@@ -114,6 +114,12 @@ public class GameLifecycleService {
         return readService.getGame(tableId).getPlayers().get(seatIndex).getStack();
     }
 
+    public boolean isBustedSeatOutsideHand(GameState state, int seatIndex) {
+        Player player = state.getPlayers().get(seatIndex);
+        return player.getStack() == 0 && player.isFolded()
+                && player.getContributed() == 0 && player.getTotalContrib() == 0;
+    }
+
     private void publishGame(String tableId, GameState state) {
         GameEventPublisher pub = eventPublisherProvider.getIfAvailable();
         if (pub != null) {

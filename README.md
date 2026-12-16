@@ -14,6 +14,9 @@
 # .env.local ですでに設定済み
 docker compose --env-file .env.local up -d
 
+# make でも同じ（latest を更新するときは先に make pull）
+make up
+
 # アクセス
 # Frontend: http://localhost:3000
 # Application API: http://localhost:3000/api/v1/games
@@ -23,13 +26,15 @@ docker compose --env-file .env.local up -d
 **本番環境:**
 
 ```bash
-# .env.prd を編集してから起動
-vim .env.prd
-docker compose --env-file .env.prd up -d
+# .env を編集してから起動（.env は自動で読み込まれる）
+vim .env
+docker compose up -d   # 更新時は make deploy ENV=prd
 
 # 外部リバースプロキシ経由でアクセス
 # https://mapoker.marciadesign.org
 ```
+
+`make` の各コマンドは [docs/designs/DOCKER.md](docs/designs/DOCKER.md#make-での操作) を参照。
 
 ### ローカル開発（Maven + npm - devcontainer 必須）
 

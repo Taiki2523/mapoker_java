@@ -25,7 +25,7 @@ export function RoomScreen({
 }: Props) {
   const defaultAnte = (bigBlind: number) => Math.max(1, Math.floor(bigBlind / 10))
 
-  const [tableName, setTableName] = useState('Cash Orbit')
+  const [tableName, setTableName] = useState('')
   const [playerCount, setPlayerCount] = useState(2)
   const [selectedFormat, setSelectedFormat] = useState(BLIND_FORMATS[0])
   const [anteEnabled, setAnteEnabled] = useState(false)

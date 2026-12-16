@@ -2,6 +2,7 @@ package com.mapoker.domain.game;
 
 import com.mapoker.domain.rules.Action;
 import com.mapoker.domain.rules.ActionType;
+import com.mapoker.domain.rules.Street;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -41,7 +42,7 @@ class GameStateBettingTest {
         g.applyAction(g.getCurrentPlayer(), Action.of(ActionType.CALL, 0));
         g.applyAction(g.getCurrentPlayer(), Action.of(ActionType.CHECK, 0));
 
-        assertThat(g.getStreet()).isEqualTo(com.mapoker.domain.rules.Street.FLOP);
+        assertThat(g.getStreet()).isEqualTo(Street.FLOP);
         assertThat(g.getCommunity()).hasSize(3);
     }
 
@@ -113,6 +114,34 @@ class GameStateBettingTest {
         assertThatThrownBy(() ->
                 g.applyAction(p0Again, Action.of(ActionType.RAISE, 60)))
                 .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() ->
+                g.applyAction(p0Again, Action.of(ActionType.ALL_IN, 0)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("cannot all-in: betting not reopened");
+    }
+
+    @Test
+    void subMinAllInAllowsUnactedPlayerToShoveAndBlocksPreviousBettor() {
+        GameState g = GameState.newGame(
+                List.of(new Player("C", 36), new Player("A", 110), new Player("B", 35)),
+                2, 10, new Random(1), OddChipRule.LOW_INDEX);
+        g.startHand(10);
+        g.applyAction(0, Action.of(ActionType.CALL, 0));
+        g.applyAction(1, Action.of(ActionType.CALL, 0));
+        g.applyAction(2, Action.of(ActionType.CHECK, 0));
+        assertThat(g.getStreet()).isEqualTo(Street.FLOP);
+
+        g.applyAction(1, Action.of(ActionType.BET, 20));
+        g.applyAction(2, Action.of(ActionType.ALL_IN, 0));
+        assertThat(g.getCurrentBet()).isEqualTo(25);
+
+        g.applyAction(0, Action.of(ActionType.ALL_IN, 0));
+        assertThat(g.getCurrentBet()).isEqualTo(26);
+        assertThat(g.getPlayers().get(0).isAllIn()).isTrue();
+
+        assertThatThrownBy(() -> g.applyAction(1, Action.of(ActionType.ALL_IN, 0)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("cannot all-in: betting not reopened");
     }
 
     @Test

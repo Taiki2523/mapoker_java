@@ -1,7 +1,5 @@
 package com.mapoker.domain.game;
 
-import com.fasterxml.jackson.annotation.JsonValue;
-
 /**
  * ゲーム進行状態を表す列挙型です。
  */
@@ -19,7 +17,6 @@ public enum GameStatus {
         this.label = label;
     }
 
-    @JsonValue
     public String getLabel() {
         return label;
     }

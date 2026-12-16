@@ -1,18 +1,15 @@
 package com.mapoker.domain.card;
 
-import com.fasterxml.jackson.annotation.JsonCreator;
-import com.fasterxml.jackson.annotation.JsonValue;
-
 /**
  * トランプ1枚を表す値オブジェクト。
  *
  * <p>文字列表現（コード）は {@code "<rank><suit>"} 形式で、例えばスペードのエースは {@code "AS"}、
- * ハートの10は {@code "TH"}。Jackson シリアライズ／デシリアライズはこのコード形式を使う。
+ * ハートの10は {@code "TH"}。
  */
 public record Card(Rank rank, Suit suit) {
 
     /**
-     * 文字列コードから {@link Card} を生成する。Jackson の {@code @JsonCreator} として使用される。
+     * 文字列コードから {@link Card} を生成する。
      *
      * <p>コード形式は {@code "<rank><suit>"}（2〜3文字）。
      * 例: {@code "AS"}（スペードのエース）、{@code "TH"}（ハートの10）、{@code "10D"}（ダイヤの10）。
@@ -21,7 +18,6 @@ public record Card(Rank rank, Suit suit) {
      * @return パースされた {@link Card}
      * @throws IllegalArgumentException コードが {@code null} または長さが不正な場合
      */
-    @JsonCreator
     public static Card parse(String code) {
         if (code == null || code.length() < 2 || code.length() > 3) {
             throw new IllegalArgumentException("Invalid card: " + code);
@@ -32,11 +28,10 @@ public record Card(Rank rank, Suit suit) {
     }
 
     /**
-     * このカードの文字列コードを返す。Jackson の {@code @JsonValue} として使用される。
+     * このカードの文字列コードを返す。
      *
      * @return {@code "<rank><suit>"} 形式の文字列（例: {@code "AS"}、{@code "TH"}）
      */
-    @JsonValue
     public String toCode() {
         return rank.getCode() + suit.getCode();
     }
