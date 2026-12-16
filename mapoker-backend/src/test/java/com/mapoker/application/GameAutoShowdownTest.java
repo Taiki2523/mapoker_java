@@ -84,12 +84,12 @@ class GameAutoShowdownTest {
     }
 
     private String newHand() {
-        GameState created = lifecycle.createGame(TWO_PLAYERS, 0, 10, null, OddChipRule.LOW_INDEX);
+        GameState created = lifecycle.createGame(TWO_PLAYERS, 1, 10, null, OddChipRule.LOW_INDEX);
         lifecycle.startHand(created.getId(), 10);
         return created.getId();
     }
 
-    /** startHand でボタン 0→1。SB=P1, BB=P0。リバーの最後のチェック直前まで進める（7 アクション）。 */
+    /** 最初のボタンは作成時に指定した1。SB=P1, BB=P0。リバーの最後のチェック直前まで進める（7 アクション）。 */
     private void playUntilLastAction(String id) {
         action.applyAction(id, 1, ActionType.CALL, 0);
         action.applyAction(id, 0, ActionType.CHECK, 0);

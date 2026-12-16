@@ -21,6 +21,8 @@ import java.util.UUID;
 @Service
 public class GameLifecycleService {
 
+    private static final String STANDALONE_ID_PREFIX = "game-";
+
     private final GameRepository gameRepository;
     private final GameReadService readService;
     private final ObjectProvider<GameEventPublisher> eventPublisherProvider;
@@ -39,11 +41,15 @@ public class GameLifecycleService {
                 .map(pi -> new Player(pi.id(), pi.stack()))
                 .toList();
         Random rng = seed != null ? new Random(seed) : new SecureRandom();
-        GameState state = GameState.newGame(players, buttonIndex, bigBlind, rng, oddChipRule);
-        String id = UUID.randomUUID().toString();
+        GameState state = GameState.newStandaloneGame(players, buttonIndex, bigBlind, rng, oddChipRule);
+        String id = STANDALONE_ID_PREFIX + UUID.randomUUID();
         state.setId(id);
         gameRepository.create(id, state);
         return state;
+    }
+
+    public static boolean isStandaloneGame(String id) {
+        return id.startsWith(STANDALONE_ID_PREFIX);
     }
 
     public GameState createRingGame(List<PlayerInput> playerInputs, int bigBlind, OddChipRule oddChipRule) {

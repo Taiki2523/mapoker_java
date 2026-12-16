@@ -19,7 +19,9 @@
 
 ## 契約（API・データ形式）
 
-- `POST /v1/games/{id}/showdown` は、すでに `finished` なら何も変えず確定済みの `last_showdown` を返す（冪等）。`showdown` のまま止まっているオンラインのハンドは、この呼び出しで解決する。
+- `POST /v1/games` で作成した単体ゲームは、手札とブラインドが未配布の `finished` で始まる。初回の `POST /v1/games/{id}/start` でブラインドを投下し、手札を配る。作成応答と初回開始時の `button_index` は作成リクエストで指定した席番号で、2 ハンド目以降は次のアクティブな席に進む。
+- 単体ゲームの初回開始前にアクションまたはショーダウンを要求すると、HTTP 400 と `error.code: "invalid_action"` を返す。
+- `POST /v1/games/{id}/showdown` は、`finished` で確定済みの結果があれば何も変えず確定済みの `last_showdown` を返す（冪等）。`showdown` のまま止まっているオンラインのハンドは、この呼び出しで解決する。
 - `GET /v1/games/{id}` の `players[].current_hand` と、WebSocket `/user/queue/hole-cards` の `current_hand` は同じ形式である。ホールのみは `{kind, ranks}`、フロップ以降は `best_hand` と同形の `{rank, kickers}` で、使わない項目は出力しない。全員向けの `/topic/tables/{id}/game` には含めない。ランクはカードと同じ 1 文字コードである。詳細は `docs/designs/API.md`。
 - `all_in` 後の合計拠出額（現在の拠出額＋残りスタック）が現在のベット額以下なら、ベッティングが再オープンされていなくてもコール相当として許可する。
 - 合計拠出額が現在のベット額を超える `all_in` は、`raiseOpen=false` のとき、行動済みのプレイヤーには `cannot all-in: betting not reopened` を返して拒否し、未行動のプレイヤーには許可する。

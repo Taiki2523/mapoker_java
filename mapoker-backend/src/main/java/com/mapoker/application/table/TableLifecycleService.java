@@ -137,6 +137,9 @@ public class TableLifecycleService {
             if (current.getStatus() == GameStatus.IN_PROGRESS) {
                 return current;
             }
+            if (GameLifecycleService.isStandaloneGame(tableId)) {
+                return gameService.startHand(tableId, bigBlind, doStraddle);
+            }
             long activeRosterCount = queryService.getMembers(tableId).stream()
                     .filter(m -> !m.pendingLeave())
                     .count();

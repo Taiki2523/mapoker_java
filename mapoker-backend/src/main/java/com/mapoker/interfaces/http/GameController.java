@@ -232,6 +232,9 @@ public class GameController {
      */
     /** テーブルの着席中プレイヤー数（pendingLeave 除く）を返す。テーブルが存在しない場合は -1。 */
     private int seatedCount(String id) {
+        if (GameLifecycleService.isStandaloneGame(id)) {
+            return -1;
+        }
         try {
             return (int) tableQueryService.getMembers(id).stream()
                     .filter(m -> !m.pendingLeave())
