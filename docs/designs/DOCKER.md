@@ -113,7 +113,7 @@ ${VARIABLE_NAME:-default_value}
 DB_DATA_LOCATION=./data/db
 ```
 
-#### .env.prd（本番環境）
+#### .env（本番環境）
 
 ```bash
 # 本番サーバーの /srv/mapoker/data/db にマウント
@@ -127,10 +127,7 @@ DB_DATA_LOCATION=/srv/mapoker/data/db
 ### ローカル開発
 
 ```bash
-# .env.local が自動読み込みされる（デフォルト）
-docker compose up -d
-
-# または明示的に指定
+# .env.local を明示的に指定する（自動で読み込まれるのは .env だけ）
 docker compose --env-file .env.local up -d
 
 # アクセス
@@ -142,16 +139,16 @@ docker compose --env-file .env.local up -d
 ### 本番環境
 
 ```bash
-# 1. .env.prd を準備
-vim .env.prd
+# 1. .env を準備
+vim .env
 
 # 2. ホストマウントディレクトリを作成
 sudo mkdir -p /srv/mapoker/data/db
 sudo chown -R 999:999 /srv/mapoker/data/db
 sudo chmod 700 /srv/mapoker/data/db
 
-# 3. 起動
-docker compose --env-file .env.prd up -d
+# 3. 起動（.env は自動で読み込まれる）
+docker compose up -d
 
 # 4. ログ確認
 docker compose logs -f
@@ -242,7 +239,7 @@ sudo chmod 700 /srv/mapoker/data/db  # owner のみ読み書き可能
 
 ### 環境変数の秘密情報
 
-`.env.local` / `.env.prd` に記載される秘密情報：
+`.env.local` / `.env` に記載される秘密情報：
 
 ```bash
 POSTGRES_PASSWORD=secure_password

@@ -23,9 +23,9 @@ docker compose --env-file .env.local up -d
 **本番環境:**
 
 ```bash
-# .env.prd を編集してから起動
-vim .env.prd
-docker compose --env-file .env.prd up -d
+# .env を編集してから起動（.env は自動で読み込まれる）
+vim .env
+docker compose up -d
 
 # 外部リバースプロキシ経由でアクセス
 # https://mapoker.marciadesign.org
