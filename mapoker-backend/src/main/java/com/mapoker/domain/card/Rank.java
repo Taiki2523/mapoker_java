@@ -1,8 +1,5 @@
 package com.mapoker.domain.card;
 
-import com.fasterxml.jackson.annotation.JsonCreator;
-import com.fasterxml.jackson.annotation.JsonValue;
-
 /**
  * トランプのランク（数字・絵柄）を表す列挙型。
  *
@@ -40,13 +37,12 @@ public enum Rank {
      *
      * @return ランクの文字コード（例: {@code "A"}、{@code "T"}、{@code "2"}）
      */
-    @JsonValue
     public String getCode() {
         return code;
     }
 
     /**
-     * 文字コードから {@link Rank} を返す。Jackson の {@code @JsonCreator} として使用される。
+     * 文字コードから {@link Rank} を返す。
      *
      * <p>{@code "10"} および大文字小文字を区別せず {@code "t"} はいずれも {@link #TEN} に対応する。
      *
@@ -54,7 +50,6 @@ public enum Rank {
      * @return 対応する {@link Rank}
      * @throws IllegalArgumentException 不明なコードの場合
      */
-    @JsonCreator
     public static Rank fromCode(String code) {
         if ("10".equals(code) || "t".equalsIgnoreCase(code)) return TEN;
         for (Rank r : values()) {

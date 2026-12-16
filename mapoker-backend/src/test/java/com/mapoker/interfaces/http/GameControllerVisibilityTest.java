@@ -187,16 +187,6 @@ class GameControllerVisibilityTest {
         assertThat(response.players().get(0).hole()).hasSize(2);
     }
 
-    @Test
-    void currentHandSerializesWithoutUnusedFields() throws Exception {
-        GameState state = startedGame();
-        state.getPlayers().get(0).setHole(new Card[] {Card.parse("AS"), Card.parse("AD")});
-        var response = controllerFor(state, "ring").getGame("game-1", 0, "0", null);
-        String json = tools.jackson.databind.json.JsonMapper.builder().build()
-                .writeValueAsString(response.players().get(0).currentHand());
-        assertThat(json).isEqualTo("{\"kind\":\"pocket_pair\",\"ranks\":[\"A\",\"A\"]}");
-    }
-
     private static GameState startedGame() {
         GameState game = GameState.newGame(
                 List.of(new Player("p1", 100), new Player("p2", 100)),

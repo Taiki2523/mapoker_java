@@ -540,7 +540,7 @@ DB にはメールアドレスを保存しない（`sub` claim のみ使用）�
 ```
 
 - `hole` はリクエストした閲覧者に見せてよい場合のみ含む
-- `players[].current_hand`: 閲覧者本人の現在の手。本人以外、観戦者、`viewer_index` 未指定、フォールド後、`showdown` / `finished`、オフライン卓では `null`。ホールのみ（コミュニティ 3 枚未満）は `{ "kind": "pocket_pair" | "suited" | "offsuit", "ranks": [高い方, 低い方] }`、フロップ以降は `best_hand` と同形の `{ "rank", "kickers" }`。使わない項目は出力しない。ロイヤルフラッシュは `StraightFlush`。ランクはカードと同じ 1 文字コード（`A`、`K`、`T`、`2` など）
+- `players[].current_hand`: 閲覧者本人の現在の手。認証済みの場合は `viewer_index` に関わらずテーブルのメンバーシップから席を解決し、未認証の場合は `viewer_index` で指定された席を使う。本人以外、観戦者、席を解決できない場合（テーブルのメンバーでない認証済みの利用者や `viewer_index` 未指定の未認証の利用者など）、フォールド後、`showdown` / `finished`、オフライン卓では `null`。ホールのみ（コミュニティ 3 枚未満）は `{ "kind": "pocket_pair" | "suited" | "offsuit", "ranks": [高い方, 低い方] }`、フロップ以降は `best_hand` と同形の `{ "rank", "kickers" }`。使わない項目は出力しない。ロイヤルフラッシュは `StraightFlush`。ランクはカードと同じ 1 文字コード（`A`、`K`、`T`、`2` など）
 - ショーダウン / フィニッシュ（フォールドウィン以外）では全プレイヤーのホールカードを公開
 - `straddle_enabled`: テーブルでストラドルが有効かどうか
 - `straddle_idx`: 現ハンドのストラドラーのインデックス（ストラドルなし = `-1`）
