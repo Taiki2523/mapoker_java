@@ -1,8 +1,5 @@
 package com.mapoker.domain.card;
 
-import com.fasterxml.jackson.annotation.JsonCreator;
-import com.fasterxml.jackson.annotation.JsonValue;
-
 /**
  * トランプのスーツ（マーク）を表す列挙型。
  *
@@ -24,20 +21,17 @@ public enum Suit {
      *
      * @return スーツの文字コード（{@code "S"}、{@code "H"}、{@code "D"}、{@code "C"} のいずれか）
      */
-    @JsonValue
     public String getCode() {
         return code;
     }
 
     /**
      * 文字コードから {@link Suit} を返す。大文字小文字を区別しない。
-     * Jackson の {@code @JsonCreator} として使用される。
      *
      * @param code スーツを表す文字列（例: {@code "S"}、{@code "h"}）
      * @return 対応する {@link Suit}
      * @throws IllegalArgumentException 不明なコードの場合
      */
-    @JsonCreator
     public static Suit fromCode(String code) {
         for (Suit s : values()) {
             if (s.code.equalsIgnoreCase(code)) return s;

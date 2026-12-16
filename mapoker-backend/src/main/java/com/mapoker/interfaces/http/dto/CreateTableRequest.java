@@ -13,6 +13,7 @@ import java.util.List;
 /**
  * テーブル作成リクエストです。
  *
+ * @param creatorName ゲスト作成者名
  * @param tableName テーブル名
  * @param playerCount プレイヤー人数
  * @param smallBlind スモールブラインド額
@@ -31,7 +32,8 @@ public record CreateTableRequest(
         @Size(max = 8) List<@Pattern(regexp = "[a-z_]+", message = "must use lowercase snake_case") String> flags,
         @Min(0) @Nullable Integer ante,
         @JsonProperty("straddle_enabled") @Nullable Boolean straddleEnabled,
-        @JsonProperty("game_type") @Nullable String gameType
+        @JsonProperty("game_type") @Nullable String gameType,
+        @JsonProperty("creator_name") @Size(max = 50) String creatorName
 ) {
     public CreateTableRequest {
         if (smallBlind == null) {

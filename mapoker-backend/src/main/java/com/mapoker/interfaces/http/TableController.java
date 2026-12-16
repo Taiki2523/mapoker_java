@@ -45,25 +45,33 @@ public class TableController {
      * 新しいテーブルを作成します。
      *
      * @param request テーブル作成条件
+     * @param principal 認証済みユーザー
      * @return 作成結果
      */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public TableResponse createTable(@Valid @RequestBody CreateTableRequest request) {
+    public TableResponse createTable(@Valid @RequestBody CreateTableRequest request,
+                                     @AuthenticationPrincipal UserDetails principal) {
+        String creatorName = null;
+        if (principal == null) {
+            creatorName = request.creatorName();
+        } else if (request.tableName() == null || request.tableName().isBlank()) {
+            creatorName = userService.getByPublicId(principal.getUsername()).username();
+        }
         TableLifecycleService.CreateTableResult result;
         if ("offline".equals(request.gameType())) {
             result = tableLifecycleService.createOfflineTable(
                     new TableLifecycleService.CreateOfflineTableInput(
                             request.tableName(), request.playerCount(),
                             request.bigBlind(), request.visibility(),
-                            request.ante(), request.straddleEnabled()));
+                            request.ante(), request.straddleEnabled(), creatorName));
         } else {
             result = tableLifecycleService.createRingTable(
                     new TableLifecycleService.CreateRingTableInput(
                             request.tableName(), request.playerCount(),
                             request.smallBlind(), request.bigBlind(),
                             request.visibility(), request.flags(),
-                            request.ante(), request.straddleEnabled()));
+                            request.ante(), request.straddleEnabled(), creatorName));
         }
         return TableResponse.from(result.table(),
                 tableQueryService.getMembers(result.table().id()),

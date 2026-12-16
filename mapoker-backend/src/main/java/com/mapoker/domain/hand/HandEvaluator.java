@@ -82,17 +82,34 @@ public final class HandEvaluator {
      * @return 最良役の評価結果
      */
     public static HandValue eval7(Card[] cards) {
-        HandValue best = new HandValue(HandRank.HIGH_CARD, List.of(Rank.TWO));
-        Card[] combo = new Card[5];
-        for (int a = 0; a < 3; a++)
-        for (int b = a + 1; b < 4; b++)
-        for (int c = b + 1; c < 5; c++)
-        for (int d = c + 1; d < 6; d++)
-        for (int e = d + 1; e < 7; e++) {
-            combo[0] = cards[a]; combo[1] = cards[b]; combo[2] = cards[c];
-            combo[3] = cards[d]; combo[4] = cards[e];
+        return evalBest(cards);
+    }
+
+    /**
+     * 5〜7 枚のカードから最良の 5 枚役を評価します。
+     *
+     * @param cards 評価対象のカード（5〜7 枚）
+     * @return 最良役の評価結果
+     * @throws IllegalArgumentException 枚数が 5〜7 枚でない場合
+     */
+    public static HandValue evalBest(Card[] cards) {
+        int n = cards.length;
+        if (n < PokerConstants.HAND_SIZE || n > PokerConstants.TOTAL_EVAL_CARDS) {
+            throw new IllegalArgumentException("cards must be 5 to 7: " + n);
+        }
+        HandValue best = null;
+        Card[] combo = new Card[PokerConstants.HAND_SIZE];
+        int[] idx = new int[PokerConstants.HAND_SIZE];
+        for (int i = 0; i < idx.length; i++) idx[i] = i;
+        while (true) {
+            for (int i = 0; i < idx.length; i++) combo[i] = cards[idx[i]];
             HandValue val = eval5(combo);
-            if (val.compareTo(best) > 0) best = val;
+            if (best == null || val.compareTo(best) > 0) best = val;
+            int i = idx.length - 1;
+            while (i >= 0 && idx[i] == n - idx.length + i) i--;
+            if (i < 0) break;
+            idx[i]++;
+            for (int j = i + 1; j < idx.length; j++) idx[j] = idx[j - 1] + 1;
         }
         return best;
     }

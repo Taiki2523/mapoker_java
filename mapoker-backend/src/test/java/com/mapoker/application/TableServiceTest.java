@@ -133,7 +133,22 @@ class TableServiceTest {
     void createTableAutoGeneratesNameWhenBlank() {
         var input = new TableLifecycleService.CreateRingTableInput(null, 2, 10, "public", null);
         var result = lifecycleService.createRingTable(input);
-        assertThat(result.table().name()).startsWith("Cash Orbit");
+        assertThat(result.table().name()).isEqualTo("Guest-" + result.table().id().substring(0, 6));
+    }
+
+    @Test
+    void createTableUsesGuestWhenCreatorNameContainsOnlyNonBreakingSpaces() {
+        var input = new TableLifecycleService.CreateRingTableInput(
+                null, 2, 5, 10, "public", null, 0, false, "\u00A0");
+        var result = lifecycleService.createRingTable(input);
+        assertThat(result.table().name()).isEqualTo("Guest-" + result.table().id().substring(0, 6));
+    }
+
+    @Test
+    void createTableAutoGeneratesNameWhenTableNameContainsOnlyNonBreakingSpaces() {
+        var input = new TableLifecycleService.CreateRingTableInput("\u00A0", 2, 10, "public", null);
+        var result = lifecycleService.createRingTable(input);
+        assertThat(result.table().name()).isEqualTo("Guest-" + result.table().id().substring(0, 6));
     }
 
     @Test

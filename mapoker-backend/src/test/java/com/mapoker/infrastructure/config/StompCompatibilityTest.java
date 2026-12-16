@@ -149,8 +149,11 @@ class StompCompatibilityTest extends CompatibilityTestSupport.Mvc {
         publisher.publishMembers("table-1", members);
         game.setStatus(GameStatus.SHOWDOWN);
         publisher.publishGameState("table-1", game);
+        game.setStatus(GameStatus.IN_PROGRESS);
+        game.setCommunity(List.of(Card.parse("AC"), Card.parse("AD"), Card.parse("9D")));
+        publisher.publishHoleCards("table-1", game);
 
-        assertThat(published).hasSize(5);
+        assertThat(published).hasSize(7);
         var progress = body(published.get(0), GAME);
         assertThat(progress.<Map<String, Object>>read("$")).containsOnlyKeys("game", "streetRevealedAt");
         assertThat(progress.<String>read("$.game.id")).isEqualTo("table-1");
@@ -159,16 +162,21 @@ class StompCompatibilityTest extends CompatibilityTestSupport.Mvc {
         assertThat(progress.<String>read("$.streetRevealedAt")).isEqualTo("2026-01-02T03:04:05Z");
         assertThat(progress.<Object>read("$.game.players[0].hole")).isNull();
         assertThat(progress.<Object>read("$.game.players[1].hole")).isNull();
+        assertThat(progress.<Object>read("$.game.players[0].current_hand")).isNull();
+        assertThat(progress.<Object>read("$.game.players[1].current_hand")).isNull();
 
         var first = body(published.get(1), "/user/public-first/queue/hole-cards");
-        assertThat(first.<Map<String, Object>>read("$")).containsOnlyKeys("tableId", "seatIndex", "hole");
+        assertThat(first.<Map<String, Object>>read("$")).containsOnlyKeys("tableId", "seatIndex", "hole", "current_hand");
         assertThat(first.<String>read("$.tableId")).isEqualTo("table-1");
         assertThat(first.<Integer>read("$.seatIndex")).isZero();
         assertThat(first.<List<String>>read("$.hole")).containsExactly("AS", "TH");
+        assertThat(first.<Map<String, Object>>read("$.current_hand"))
+                .isEqualTo(Map.of("kind", "offsuit", "ranks", List.of("A", "T")));
         var second = body(published.get(2), "/user/public-second/queue/hole-cards");
         assertThat(second.<String>read("$.tableId")).isEqualTo("table-1");
         assertThat(second.<Integer>read("$.seatIndex")).isEqualTo(1);
         assertThat(second.<List<String>>read("$.hole")).containsExactly("KC", "QD");
+        assertThat(second.<List<String>>read("$.current_hand.ranks")).containsExactly("K", "Q");
 
         var roster = body(published.get(3), MEMBERS);
         assertThat(roster.<Map<String, Object>>read("$")).containsOnlyKeys("tableId", "members");
@@ -186,6 +194,10 @@ class StompCompatibilityTest extends CompatibilityTestSupport.Mvc {
         assertThat(showdown.<Object>read("$.streetRevealedAt")).isNull();
         assertThat(showdown.<List<String>>read("$.game.players[0].hole")).containsExactly("AS", "TH");
         assertThat(showdown.<List<String>>read("$.game.players[1].hole")).containsExactly("KC", "QD");
+
+        var flop = body(published.get(5), "/user/public-first/queue/hole-cards");
+        assertThat(flop.<Map<String, Object>>read("$.current_hand"))
+                .isEqualTo(Map.of("rank", "ThreeOfAKind", "kickers", List.of("A", "T", "9")));
     }
 
     private static DocumentContext body(Message<?> message, String destination) {

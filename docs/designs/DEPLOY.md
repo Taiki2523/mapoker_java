@@ -55,14 +55,14 @@ docker compose logs -f
 
 ### 1. 環境ファイルを準備
 
-`.env.prd` ファイルが既にリポジトリに含まれています。本番の実際の値に編集してください：
+本番サーバーに `.env` を作成し、本番の実際の値を設定してください（リポジトリには含まれません）：
 
 ```bash
-# .env.prd を編集（秘密情報を入力）
-vim .env.prd
+# .env を編集（秘密情報を入力）
+vim .env
 ```
 
-`.env.prd` に設定が必要な主な項目：
+`.env` に設定が必要な主な項目：
 
 ```env
 # === バージョン管理 ===
@@ -87,7 +87,7 @@ GOOGLE_CLIENT_SECRET=your-google-client-secret
 CORS_ALLOWED_ORIGINS=https://mapoker.marciadesign.org
 ```
 
-**重要**: `.env.prd` は `.gitignore` に記載されているため、リポジトリにコミットされません。
+**重要**: `.env` は `.gitignore` に記載されているため、リポジトリにコミットされません。
 
 ### 1.5. ホストマウント用ディレクトリを作成
 
@@ -122,10 +122,10 @@ echo <GITHUB_TOKEN> | docker login ghcr.io -u <GitHubユーザー名> --password
 
 ```bash
 # ghcr.io からイメージを pull（APP_VERSION で指定したバージョン）
-docker compose --env-file .env.prd pull
+docker compose pull
 
 # 起動（ローカルビルドは行わない）
-docker compose --env-file .env.prd up -d
+docker compose up -d
 
 # ログ確認
 docker compose logs -f backend
@@ -211,12 +211,12 @@ docker run -d \
 
 ## データベース管理
 
-ホストマウント用のデータ保存先は `.env.prd` で `DB_DATA_LOCATION` 環境変数で管理されます。
+ホストマウント用のデータ保存先は `.env` で `DB_DATA_LOCATION` 環境変数で管理されます。
 
 ### セットアップ（初回）
 
 ```bash
-# .env.prd でパスを指定
+# .env でパスを指定
 DB_DATA_LOCATION=/srv/mapoker/data/db
 
 # ディレクトリを作成
@@ -374,12 +374,12 @@ GitHub Actions (`.github/workflows/release.yml`) が自動で以下を実行：
 ### 3. サーバへのデプロイ
 
 ```bash
-# .env.prd の APP_VERSION を新バージョンに更新
-echo "APP_VERSION=v1.1.0" >> .env.prd
+# .env の APP_VERSION を新バージョンに更新
+echo "APP_VERSION=v1.1.0" >> .env
 
 # イメージを pull して再起動
-docker compose --env-file .env.prd pull
-docker compose --env-file .env.prd up -d
+docker compose pull
+docker compose up -d
 ```
 
 ### バージョン番号の付け方

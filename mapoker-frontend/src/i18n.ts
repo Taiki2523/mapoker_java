@@ -29,9 +29,9 @@ const ja = {
 
   // --- ルーム作成 ---
   createRoomTitle: 'テーブルを作成',
-  createRoomDesc: 'Cash Orbit のリングテーブルを作成します',
+  createRoomDesc: 'テーブル名は空欄のままでも作成できます',
   tableName: 'テーブル名',
-  tableNamePlaceholder: '例：Cash Orbit Tokyo',
+  tableNamePlaceholder: '空欄の場合は自動で設定',
   visibility: '公開設定',
   publicTable: '公開',
   privateTable: '非公開',
@@ -128,6 +128,11 @@ const ja = {
   FullHouse: 'フルハウス',
   FourOfAKind: 'フォーカード',
   StraightFlush: 'ストレートフラッシュ',
+
+  // --- プリフロップの手札分類 ---
+  handPocketPair: 'ポケット{high}{low}',
+  handSuited: '{high}{low}スーテッド',
+  handOffsuit: '{high}{low}オフスート',
 
   // --- スーツ（aria用）---
   Spades: 'スペード',

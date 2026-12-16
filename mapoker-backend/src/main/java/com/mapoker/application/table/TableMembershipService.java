@@ -163,7 +163,7 @@ public class TableMembershipService {
             boolean handActive = (state.getStatus() == GameStatus.IN_PROGRESS && state.getPot() > 0)
                     || state.getStatus() == GameStatus.SHOWDOWN;
 
-            if (handActive) {
+            if (handActive && !gameLifecycle.isBustedSeatOutsideHand(state, member.seatIndex())) {
                 List<TableMemberRecord> updated = new ArrayList<>();
                 for (TableMemberRecord current : members) {
                     if (current.name().equals(member.name()) && current.seatIndex() == member.seatIndex()) {
@@ -178,6 +178,8 @@ public class TableMembershipService {
                 store.tableMembers.put(table.id(), updated);
                 List<TableMemberRecord> result = List.copyOf(updated);
                 eventPublisher.publishMembers(table.id(), result);
+                // can_start_hand は離席予定者を除いた在席数を含むため、ゲーム状態も再配信する
+                eventPublisher.publishGameState(table.id(), table.gameId());
                 return result;
             }
 
@@ -191,6 +193,8 @@ public class TableMembershipService {
             List<TableMemberRecord> result = List.copyOf(members);
             store.trackEmptyTable(table.id(), result);
             eventPublisher.publishMembers(table.id(), result);
+            // can_start_hand は在席数を含むため、ゲーム状態も再配信する
+            eventPublisher.publishGameState(table.id(), table.gameId());
             return result;
         }
     }

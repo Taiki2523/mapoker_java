@@ -1,3 +1,11 @@
+/** 本人の現在の手。フロップ以降は rank、プリフロップは kind。API が評価した値をそのまま表示する */
+export type CurrentHand = {
+  rank?: string
+  kickers?: string[]
+  kind?: 'pocket_pair' | 'suited' | 'offsuit'
+  ranks?: string[]
+}
+
 export type Player = {
   id: string
   stack: number
@@ -5,6 +13,7 @@ export type Player = {
   folded: boolean
   all_in: boolean
   hole?: string[]
+  current_hand?: CurrentHand | null
 }
 
 export type GameState = {

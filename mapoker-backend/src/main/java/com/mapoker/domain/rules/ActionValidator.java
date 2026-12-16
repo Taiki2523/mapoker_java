@@ -60,7 +60,8 @@ public final class ActionValidator {
                     throw new IllegalArgumentException("raise exceeds stack");
             }
             case ALL_IN -> {
-                if (player.stack() <= 0) throw new IllegalArgumentException("cannot all-in: no chips");
+                if (maxRaise > table.currentBet() && !table.raiseOpen() && player.hasActed())
+                    throw new IllegalArgumentException("cannot all-in: betting not reopened");
             }
             default -> throw new IllegalArgumentException("unknown action type");
         }

@@ -1,8 +1,5 @@
 package com.mapoker.domain.game;
 
-import com.fasterxml.jackson.annotation.JsonCreator;
-import com.fasterxml.jackson.annotation.JsonValue;
-
 /**
  * 端数チップの配分ルールを表す列挙型です。
  */
@@ -18,7 +15,6 @@ public enum OddChipRule {
         this.label = label;
     }
 
-    @JsonValue
     public String getLabel() {
         return label;
     }
@@ -30,7 +26,6 @@ public enum OddChipRule {
      * @return 対応する端数チップルール
      * @throws IllegalArgumentException 未知のラベルが指定された場合
      */
-    @JsonCreator
     public static OddChipRule fromLabel(String label) {
         for (OddChipRule r : values()) {
             if (r.label.equalsIgnoreCase(label)) return r;

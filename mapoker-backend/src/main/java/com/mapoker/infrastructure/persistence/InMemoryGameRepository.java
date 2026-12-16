@@ -50,6 +50,20 @@ public class InMemoryGameRepository implements GameRepository {
     }
 
     /**
+     * ゲーム状態と複数のアクション履歴を更新します。
+     *
+     * @param id ゲーム ID
+     * @param state 更新後のゲーム状態
+     * @param newActions 追加するアクション履歴
+     */
+    @Override
+    public void update(String id, GameState state, List<ActionRecord> newActions) {
+        state.setId(id);
+        games.put(id, state);
+        actions.computeIfAbsent(id, k -> new ArrayList<>()).addAll(newActions);
+    }
+
+    /**
      * ゲーム状態のみを更新します。
      *
      * @param id ゲーム ID

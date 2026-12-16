@@ -99,9 +99,6 @@ export const apiSendAction = (gameId: string, playerIndex: number, type: string,
     body: JSON.stringify({ player_index: playerIndex, action: { type, amount } }),
   })
 
-export const apiShowdown = (gameId: string) =>
-  fetchJSON<Showdown>(`/v1/games/${gameId}/showdown`, { method: 'POST' })
-
 export const apiOfflineShowdown = (gameId: string, declaredWinners: number[]) =>
   fetchJSON<Showdown>(`/v1/games/${gameId}/showdown`, {
     method: 'POST',
@@ -120,7 +117,18 @@ export const apiStraddleIntent = (gameId: string, straddle: boolean) =>
     body: JSON.stringify({ straddle }),
   })
 
-export const createTable = (payload: object) =>
+export const createTable = (payload: {
+  table_name?: string
+  creator_name?: string
+  player_count: number
+  small_blind?: number
+  big_blind: number
+  ante?: number
+  straddle_enabled?: boolean
+  visibility?: 'public' | 'private'
+  flags?: string[]
+  game_type?: 'ring' | 'offline'
+}) =>
   fetchJSON<Table>('/v1/tables', { method: 'POST', body: JSON.stringify(payload) })
 
 export const seatOffline = (
