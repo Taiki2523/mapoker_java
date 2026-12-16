@@ -9,7 +9,9 @@ import com.mapoker.application.history.UserTableHistoryService;
 import com.mapoker.application.table.TableLifecycleService;
 import com.mapoker.application.table.TableMembershipService;
 import com.mapoker.application.table.TableQueryService;
+import com.mapoker.application.table.TableRecord;
 import com.mapoker.domain.game.GameState;
+import com.mapoker.domain.game.LastAction;
 import com.mapoker.domain.game.GameStatus;
 import com.mapoker.domain.game.OddChipRule;
 import com.mapoker.domain.rules.ActionType;
@@ -220,6 +222,23 @@ class GameServiceTest {
         assertThat(actions).hasSize(1);
         assertThat(actions.get(0).actionType()).isEqualTo(ActionType.CALL);
         assertThat(actions.get(0).playerIndex()).isEqualTo(1);
+        assertThat(gameRead.getGame(created.getId()).getLastAction())
+                .isEqualTo(new LastAction(actions.get(0).seq(), 1, ActionType.CALL, 5));
+    }
+
+    @Test
+    void offlineGameKeepsLastActionEmpty() {
+        GameState created = gameLifecycle.createGame(TWO_PLAYERS, 0, 10, null, OddChipRule.LOW_INDEX);
+        var query = mock(TableQueryService.class);
+        var table = mock(TableRecord.class);
+        when(table.gameType()).thenReturn("offline");
+        when(query.getTable(created.getId())).thenReturn(table);
+        when(tableQueryProvider.getIfAvailable()).thenReturn(query);
+
+        gameLifecycle.startHand(created.getId(), 10);
+        gameAction.applyAction(created.getId(), 1, ActionType.CALL, 0);
+
+        assertThat(gameRead.getGame(created.getId()).getLastAction()).isNull();
     }
 
     @Test
@@ -245,6 +264,9 @@ class GameServiceTest {
         GameState result = gameAction.applyAction(created.getId(), 1, ActionType.FOLD, 0);
         assertThat(result.getStatus()).isEqualTo(GameStatus.FINISHED);
         assertThat(result.isFoldWin()).isTrue();
+        assertThat(result.getLastAction()).isEqualTo(new LastAction(1, 1, ActionType.FOLD, 0));
+        gameLifecycle.startHand(created.getId(), 10);
+        assertThat(gameRead.getGame(created.getId()).getLastAction()).isNull();
     }
 
     // -----------------------------------------------------------------------
@@ -291,6 +313,9 @@ class GameServiceTest {
         gameAction.resolveShowdown(created.getId());
         GameState after = gameRead.getGame(created.getId());
         assertThat(after.getStatus()).isEqualTo(GameStatus.FINISHED);
+        assertThat(after.getLastAction()).isEqualTo(new LastAction(8, 1, ActionType.CHECK, 0));
+        assertThat(gameRead.getActions(created.getId()).stream().map(ActionRecord::actionType))
+                .contains(ActionType.SHOWDOWN, ActionType.PAYOUT);
     }
 
     @Test

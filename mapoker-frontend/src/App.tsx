@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMatch, useNavigate } from 'react-router-dom'
 import './App.css'
 import {
   apiLogout, apiDeclareShowdown, createTable, fetchMe, fetchVersion, joinTable, leaveTable, seatOffline,
 } from './api'
 import { hasTranslation, t } from './i18n'
+import { createLastActionObserver } from './lastAction'
 import { mapMembers } from './utils'
 import type {
-  AuthUser, BetPreset, CreateGameConfig, GameState, RoomMember, RoomMemberApi,
+  AuthUser, BetPreset, CreateGameConfig, GameState, LastAction, RoomMember, RoomMemberApi,
   Showdown, Table,
 } from './types'
 import { AuthScreen } from './components/AuthScreen'
@@ -46,8 +47,14 @@ function App() {
   const gameId = match?.params.tableId ?? ''
 
   // gameId への遷移をラップ（URL が正規表現）
-  const goToTable = (id: string) => navigate(`/table/${id}`, { replace: true })
-  const goToLobby = () => navigate('/', { replace: true })
+  const goToTable = (id: string) => {
+    switchObservedGame(id)
+    navigate(`/table/${id}`, { replace: true })
+  }
+  const goToLobby = () => {
+    switchObservedGame('')
+    navigate('/', { replace: true })
+  }
 
   // ---- グローバル state ----
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null)
@@ -57,6 +64,33 @@ function App() {
 
   // ---- ゲーム state ----
   const [rawGame, setGame] = useState<GameState | null>(null)
+  const [bubbleActions, setBubbleActions] = useState<LastAction[]>([])
+  const [actionObserver] = useState(() => createLastActionObserver(gameId))
+
+  const resetActionObservation = useCallback((id: string) => {
+    if (actionObserver.resetOnConnect(id)) setBubbleActions([])
+  }, [actionObserver])
+
+  const switchObservedGame = useCallback((id: string) => {
+    if (actionObserver.switchGame(id)) setBubbleActions([])
+  }, [actionObserver])
+
+  useLayoutEffect(() => switchObservedGame(gameId), [gameId, switchObservedGame])
+
+  const acceptGame = (next: GameState, merge?: (previous: GameState | null) => GameState) => {
+    // Record every accepted snapshot before React batches the game renders.
+    const action = next.last_action ?? null
+    const observation = actionObserver.accept(next.id, action, next.status)
+    if (!observation) return false
+    if (observation.cancelPending) {
+      setBubbleActions((previous) => previous.length === 0 ? previous : [])
+    } else if (action !== null && observation.display) {
+      setBubbleActions((previous) => [...previous, action])
+    }
+    setGame(merge ?? next)
+    return true
+  }
+
   const [rawShowdown, setShowdown] = useState<Showdown | null>(null)
   const [roster, setRoster] = useState<RoomMember[]>([])
   const [table, setTable] = useState<Table | null>(null)
@@ -213,7 +247,7 @@ function App() {
   // ---- game connection ----
   const connection = useGameConnection(gameId, {
     mySeat, mySeatIndex, setMySeatIndex, isSpectator,
-    setGame, setShowdown, setRoster,
+    setGame, acceptGame, resetActionObservation, setShowdown, setRoster,
     cardRevealEndsAtRef, streetRevealedAtRef,
   })
   const { autoRefresh, setAutoRefresh, refreshGame, refreshMembers } = connection
@@ -242,7 +276,7 @@ function App() {
   const actions = useGameActions({
     gameId, mySeat, game,
     doStraddle, setDoStraddle,
-    setGame: (g) => setGame(g),
+    acceptGame,
     setShowdown,
     setLoading, setError, setActionAmount,
     prevIsMyTurnRef,
@@ -473,7 +507,7 @@ function App() {
         try {
           await doTableJoin(data.id, name, buyInAmount)
           goToTable(data.id)
-          setGame(data.game ?? null)
+          if (data.game) acceptGame(data.game)
           setTable(data)
           await refreshGame(data.id)
         } catch (err) {
@@ -652,9 +686,10 @@ function App() {
           </div>
         </div>
       )}
-      {viewMode === 'game' && game && (
+      {viewMode === 'game' && game?.id === gameId && (
         <GameScreen
           game={game}
+          bubbleActions={bubbleActions}
           showdown={showdown}
           isShowdown={isShowdown ?? false}
           mySeat={mySeat}

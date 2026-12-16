@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { BetPreset, GameState, Player, RoomMember, Showdown, PayoutLine, Table } from '../../types'
+import type { BetPreset, GameState, LastAction, Player, RoomMember, Showdown, PayoutLine, Table } from '../../types'
 import { TopBar } from './TopBar'
 import { TableArea } from './TableArea'
 import { ActionPanel } from './ActionPanel'
@@ -12,6 +12,7 @@ const STACK_MODE_KEY = 'mapoker_stack_mode'
 
 type Props = {
   game: GameState
+  bubbleActions: LastAction[]
   showdown: Showdown | null
   isShowdown: boolean
   mySeat: number | null
@@ -51,7 +52,7 @@ type Props = {
 }
 
 export function GameScreen({
-  game, showdown, isShowdown,
+  game, bubbleActions, showdown, isShowdown,
   mySeat, mySeatIndex,
   isSpectator, roster, autoRefresh, setAutoRefresh,
   actionAmount, setActionAmount, loading, error,
@@ -132,7 +133,9 @@ export function GameScreen({
         inviteCode={table?.game_type === 'offline' ? (table.invite_code ?? null) : null}
       />
       <TableArea
+        key={game.id}
         game={game}
+        bubbleActions={bubbleActions}
         showdown={showdown}
         isShowdown={isShowdown}
         mySeat={mySeat}
