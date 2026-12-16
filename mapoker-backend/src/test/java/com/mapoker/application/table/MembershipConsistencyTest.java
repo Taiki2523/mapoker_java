@@ -55,7 +55,7 @@ class MembershipConsistencyTest {
         gameLifecycle = new GameLifecycleService(gameRepo, gameRead, publisher);
         store = new TableStore();
         var events = new TableEventPublisher(publisher, gameRead);
-        var query = new TableQueryService(store, gameRead);
+        var query = new TableQueryService(store, gameRead, () -> false);
         var props = new GameProperties(OddChipRule.LOW_INDEX, "Player");
         service = new TableMembershipService(store, query, events, gameLifecycle, gameRead, props,
                 walletProvider, new UserTableHistoryService(new InMemoryUserTableHistoryRepository()));
@@ -228,7 +228,7 @@ class MembershipConsistencyTest {
         var props = new GameProperties(OddChipRule.LOW_INDEX, "Player");
         @SuppressWarnings("unchecked")
         ObjectProvider<GameEventPublisher> publisher = mock(ObjectProvider.class);
-        var noWallet = new TableMembershipService(store, new TableQueryService(store, gameRead),
+        var noWallet = new TableMembershipService(store, new TableQueryService(store, gameRead, () -> false),
                 new TableEventPublisher(publisher, gameRead), gameLifecycle, gameRead, props, none,
                 new UserTableHistoryService(new InMemoryUserTableHistoryRepository()));
 
