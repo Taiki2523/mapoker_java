@@ -42,9 +42,12 @@ public record TableRecord(
         boolean straddleEnabled,
         String inviteCode
 ) {
+    private static final int NAME_SUFFIX_LENGTH = 6;
+    private static final int LEGACY_NAME_SUFFIX_LENGTH = 8;
+
     public TableRecord {
         if (name == null || name.isBlank()) {
-            name = "Cash Orbit Table";
+            name = resolveName(null, null, id);
         }
         if (gameType == null || gameType.isBlank()) {
             gameType = "ring";
@@ -60,5 +63,22 @@ public record TableRecord(
             createdAt = Instant.now();
         }
         ante = Math.max(0, ante);
+    }
+
+    static String resolveName(String tableName, String creatorName, String tableId) {
+        if (tableName != null && !tableName.isBlank()) {
+            return tableName.trim();
+        }
+        String prefix = creatorName == null || creatorName.isBlank() ? "Guest" : creatorName.strip();
+        return prefix + "-" + idPrefix(tableId, NAME_SUFFIX_LENGTH);
+    }
+
+    // Games loaded without table metadata retain their historical display name.
+    static String nameForGameWithoutTable(String tableId) {
+        return "Cash Orbit " + idPrefix(tableId, LEGACY_NAME_SUFFIX_LENGTH);
+    }
+
+    private static String idPrefix(String tableId, int length) {
+        return tableId.substring(0, Math.min(length, tableId.length()));
     }
 }
