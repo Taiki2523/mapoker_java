@@ -3,6 +3,7 @@ package com.mapoker.application.table;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -15,6 +16,7 @@ import com.mapoker.application.history.UserTableHistoryService;
 import com.mapoker.application.wallet.WalletService;
 import com.mapoker.domain.game.GameState;
 import com.mapoker.domain.game.OddChipRule;
+import com.mapoker.domain.game.Player;
 import com.mapoker.infrastructure.config.GameProperties;
 import com.mapoker.infrastructure.config.WalletProperties;
 import com.mapoker.infrastructure.messaging.GameEventPublisher;
@@ -24,6 +26,8 @@ import com.mapoker.interfaces.http.dto.GameResponse;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
 
@@ -72,7 +76,7 @@ class LeavePublishesGameStateTest {
     void immediateLeaveRepublishesGameStateAfterMembers() {
         membership.join(tableId, "alice", 500);
         membership.join(tableId, "bob", 500);
-        org.mockito.Mockito.clearInvocations(publisher);
+        clearInvocations(publisher);
 
         membership.leave(tableId, "bob", null);
 
@@ -86,26 +90,71 @@ class LeavePublishesGameStateTest {
     }
 
     @Test
-    void pendingLeaveDuringHandRepublishesGameState() {
+    void positiveStackLeaveDuringHandIsPendingAndRepublishesGameState() {
         membership.join(tableId, "alice", 500);
         membership.join(tableId, "bob", 500);
         lifecycle.startHand(tableId, 10);
-        org.mockito.Mockito.clearInvocations(publisher);
+        clearInvocations(publisher);
 
         membership.leave(tableId, "bob", null);
 
         verify(publisher).publishMembers(eq(tableId), any());
         ArgumentCaptor<GameState> captor = ArgumentCaptor.forClass(GameState.class);
         verify(publisher).publishGameState(eq(tableId), captor.capture());
-        assertThat(store.getOrInitMembers(tableId)).anyMatch(m -> m.pendingLeave());
+        assertThat(store.getOrInitMembers(tableId)).anySatisfy(member -> {
+            assertThat(member.name()).isEqualTo("bob");
+            assertThat(member.pendingLeave()).isTrue();
+        });
         // 離席予定者は在席に数えない
         assertThat(seated()).isEqualTo(1);
     }
 
     @Test
+    void bustedSeatLeavesImmediatelyDuringHand() {
+        membership.join(tableId, "alice", 500);
+        membership.join(tableId, "bob", 500);
+        int seatIndex = membership.join(tableId, "carol", 500).assignedSeatIndex();
+        gameRead.getGame(gameId).getPlayers().get(seatIndex).setStack(0);
+        lifecycle.startHand(tableId, 10);
+        clearInvocations(publisher);
+
+        var remaining = membership.leave(tableId, "carol", null);
+
+        assertThat(remaining).extracting(TableMemberRecord::name)
+                .containsExactlyInAnyOrder("alice", "bob");
+        assertThat(store.getOrInitMembers(tableId)).containsExactlyElementsOf(remaining);
+        var order = inOrder(publisher);
+        order.verify(publisher).publishMembers(eq(tableId), any());
+        order.verify(publisher).publishGameState(eq(tableId), any(GameState.class));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false, 10, 10", "false, 0, 0", "true, 0, 10"})
+    void zeroStackLeaveDuringHandIsPendingIfUnfoldedOrContributed(
+            boolean folded, int contributed, int totalContrib) {
+        membership.join(tableId, "alice", 500);
+        membership.join(tableId, "bob", 500);
+        int seatIndex = membership.join(tableId, "carol", 500).assignedSeatIndex();
+        lifecycle.startHand(tableId, 10);
+        Player player = gameRead.getGame(gameId).getPlayers().get(seatIndex);
+        player.setStack(0);
+        player.setFolded(folded);
+        player.setAllIn(!folded && totalContrib > 0);
+        player.setContributed(contributed);
+        player.setTotalContrib(totalContrib);
+
+        var remaining = membership.leave(tableId, "carol", null);
+
+        assertThat(remaining).anySatisfy(member -> {
+            assertThat(member.name()).isEqualTo("carol");
+            assertThat(member.pendingLeave()).isTrue();
+        });
+    }
+
+    @Test
     void leaveOfUnknownMemberDoesNotRepublishGameState() {
         membership.join(tableId, "alice", 500);
-        org.mockito.Mockito.clearInvocations(publisher);
+        clearInvocations(publisher);
 
         membership.leave(tableId, "nobody", null);
 
