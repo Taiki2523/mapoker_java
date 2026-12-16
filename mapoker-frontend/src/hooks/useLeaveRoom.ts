@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { leaveTable } from '../api'
+import { isSeated } from '../seat'
 import { mapMembers } from '../utils'
 import type { RoomMember, RoomMemberApi } from '../types'
 
@@ -28,7 +29,7 @@ export function useLeaveRoom(cb: Callbacks) {
   // ロスターから除外された場合もロビーへ（サーバー側で即時離席した場合）
   useEffect(() => {
     if (!leavePending || !cb.myName.trim()) return
-    const stillInRoster = cb.roster.some((m) => m.name === cb.myName.trim())
+    const stillInRoster = isSeated(cb.roster, cb.myName, cb.mySeatIndex)
     if (!stillInRoster) {
       cb.navigateToLobby()
     }
@@ -41,7 +42,7 @@ export function useLeaveRoom(cb: Callbacks) {
       const result = await leaveTable(cb.gameId, cb.myName, cb.mySeatIndex)
       const updated = mapMembers(result.members as RoomMemberApi[])
       cb.setRoster(updated)
-      const stillIn = updated.some((m) => m.name === cb.myName.trim())
+      const stillIn = isSeated(updated, cb.myName, cb.mySeatIndex)
       if (stillIn) {
         setLeavePending(true)
       } else {
