@@ -227,6 +227,79 @@ class GameStateSidePotTest {
         assertThat(g.getPlayers().stream().mapToInt(Player::getStack).sum()).isEqualTo(200);
     }
 
+    /**
+     * 端数が出る分配を物理カードモード（手動の勝者宣言）で決定的に作る。
+     *
+     * <p>button=0, SB=1, BB=2, UTG=0。UTG がコール、SB がフォールド、BB がチェックし、
+     * 以降は全員チェックでショーダウン。拠出は p0=10, p1=5, p2=10 でポットは 25。
+     * メインポット 15（p0, p2 が対象）を 2 人で割ると 1 チップ余る。
+     */
+    private static GameState oddPotAtShowdown(OddChipRule rule) {
+        GameState g = GameState.newGame(
+                List.of(new Player("p0", 100), new Player("p1", 100), new Player("p2", 100)),
+                2, 10, new Random(1), rule);
+        g.startHand(10, false, true);
+        assertThat(g.getButtonIndex()).isZero();
+        g.applyAction(0, Action.of(ActionType.CALL, 0));
+        g.applyAction(1, Action.of(ActionType.FOLD, 0));
+        g.applyAction(2, Action.of(ActionType.CHECK, 0));
+        advanceToShowdown(g);
+        assertThat(g.getStatus()).isEqualTo(GameStatus.SHOWDOWN);
+        assertThat(g.getPot()).isEqualTo(25);
+        return g;
+    }
+
+    @Test
+    void oddChipLowIndexGivesRemainderToLowestIndexWinner() {
+        GameState g = oddPotAtShowdown(OddChipRule.LOW_INDEX);
+
+        ShowdownResult result = g.resolveShowdownManual(List.of(2, 0));
+
+        assertThat(result.payouts()).containsExactly(13, 0, 12);
+    }
+
+    @Test
+    void oddChipButtonLeftGivesRemainderToFirstWinnerLeftOfButton() {
+        GameState g = oddPotAtShowdown(OddChipRule.BUTTON_LEFT);
+
+        ShowdownResult result = g.resolveShowdownManual(List.of(0, 2));
+
+        // button=0 の左隣から数えると p1(フォールド) → p2 → p0 の順
+        assertThat(result.payouts()).containsExactly(12, 0, 13);
+    }
+
+    @Test
+    void foldedPlayersContributionIsSplitWithoutLosingChips() {
+        GameState g = oddPotAtShowdown(OddChipRule.LOW_INDEX);
+
+        ShowdownResult result = g.resolveShowdownManual(List.of(0));
+        g.applyPayouts(result.payouts());
+
+        assertThat(result.payouts()).containsExactly(25, 0, 0);
+        assertThat(g.getPlayers().stream().mapToInt(Player::getStack).sum()).isEqualTo(300);
+        assertThat(g.getStatus()).isEqualTo(GameStatus.FINISHED);
+    }
+
+    @Test
+    void sidePotGoesToEligibleWinnerWhenShortStackWinsMainPot() {
+        // p0=20 がオールイン、p1・p2 は 50 まで。p0 が勝つとメインポットのみ受け取り、
+        // サイドポットは宣言された勝者のうち対象者（p2）に渡る。
+        GameState g = GameState.newGame(
+                List.of(new Player("p0", 20), new Player("p1", 50), new Player("p2", 50)),
+                2, 10, new Random(1), OddChipRule.LOW_INDEX);
+        g.startHand(10, false, true);
+        g.applyAction(0, Action.of(ActionType.ALL_IN, 0));
+        g.applyAction(1, Action.of(ActionType.ALL_IN, 0));
+        g.applyAction(2, Action.of(ActionType.CALL, 0));
+        advanceToShowdown(g);
+        assertThat(g.getStatus()).isEqualTo(GameStatus.SHOWDOWN);
+
+        ShowdownResult result = g.resolveShowdownManual(List.of(0, 2));
+
+        // メイン 60 は p0 と p2 で折半、サイド 60 は p2 のみ
+        assertThat(result.payouts()).containsExactly(30, 0, 90);
+    }
+
     // -----------------------------------------------------------------------
     // resolveShowdown エラー系
     // -----------------------------------------------------------------------
