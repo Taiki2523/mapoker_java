@@ -267,7 +267,8 @@ function App() {
 
   // ---- leave room ----
   const leaveHook = useLeaveRoom({
-    gameId, myName, mySeatIndex, roster, setRoster, navigateToLobby,
+    gameId, isAuthenticated: currentUser !== null,
+    myName, mySeatIndex, roster, setRoster, navigateToLobby,
     gameStatus: game?.status,
   })
   const { leavePending, setLeavePending: setLeavePending_, leaveRoom } = leaveHook

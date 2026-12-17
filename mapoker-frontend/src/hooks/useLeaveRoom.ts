@@ -6,6 +6,7 @@ import type { RoomMember, RoomMemberApi } from '../types'
 
 type Callbacks = {
   gameId: string
+  isAuthenticated: boolean
   myName: string
   mySeatIndex: number | null
   roster: RoomMember[]
@@ -38,6 +39,13 @@ export function useLeaveRoom(cb: Callbacks) {
 
   const leaveRoom = async () => {
     if (!cb.gameId) return
+    if (!cb.isAuthenticated && cb.mySeatIndex === null) {
+      const name = cb.myName.trim()
+      if (name && cb.roster.filter((member) => member.name === name).length > 1) {
+        cb.navigateToLobby()
+        return
+      }
+    }
     try {
       const result = await leaveTable(cb.gameId, cb.myName, cb.mySeatIndex)
       const updated = mapMembers(result.members as RoomMemberApi[])
