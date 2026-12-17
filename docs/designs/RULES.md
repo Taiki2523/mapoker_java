@@ -111,7 +111,7 @@ river の betting round 後に 2 人以上残っている場合:
 ## 12. Pot の解決
 - main pot と side pot は、各プレイヤーの hand 全体の contribution から導出する
 - fold したプレイヤーは pot を獲得できないが、出したチップは pot に残る
-- 端数チップは設定された odd-chip rule に従って配分する
+- 端数チップは pot ごとに、その pot の勝者へ 1 チップずつ配る。順番は odd-chip rule で決め、`low_index` は席番号の小さい順、`button_left` はボタンの左隣から時計回りの順とする（contribution の大小は関係しない）
 
 ## 13. リバイ（チップ補充）
 
