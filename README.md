@@ -80,4 +80,4 @@ npm run dev
 
 ## 開発環境
 
-Claude Code で `/ai-template-setup`（Codex では `$ai-template-setup`）を呼ぶと再設定できます。検証は `./harness/verify.sh` で実行します。
+Claude Code で `/ai-template-setup`（Codex では `$ai-template-setup`）を呼ぶと再設定できます。検証は `./harness/verify.sh` で実行します。必要なツール（必須: Java 21、Node・npm、python3、git／任意: Docker、jq、gh、codex、Playwright の Chromium）は `sh harness/prereqs.sh` で確認でき、`verify.sh` も最初に実行します。
