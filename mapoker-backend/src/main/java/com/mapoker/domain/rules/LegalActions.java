@@ -13,8 +13,8 @@ public record LegalActions(boolean fold, boolean check, Integer call, Range bet,
         long minTo = (long) table.currentBet() + ActionValidator.minRaiseSize(table.bigBlind(), table.currentBet());
 
         Integer call = toCall > 0 ? Math.min(toCall, player.stack()) : null;
-        Range bet = table.currentBet() == 0 && player.stack() >= table.bigBlind()
-                ? new Range(table.bigBlind(), player.stack()) : null;
+        Range bet = table.currentBet() == 0 && cap >= table.bigBlind()
+                ? new Range(table.bigBlind(), cap) : null;
         Range raise = table.currentBet() > 0 && canIncreaseBet && minTo <= cap
                 ? new Range((int) minTo, cap) : null;
         Integer allIn = cap <= table.currentBet() || canIncreaseBet ? cap : null;

@@ -76,9 +76,36 @@ class GameStateLegalActionsTest {
     }
 
     @Test
-    void openingBetUsesStackAsMaximumAndDisappearsBelowBigBlind() {
+    void flopBetUsesStackAsMaximumAndDisappearsBelowBigBlind() {
         assertActions(() -> flop(100), new LegalActions(true, true, null, new LegalActions.Range(10, 90), null, 90));
         assertActions(() -> flop(17), new LegalActions(true, true, null, null, null, 7));
+    }
+
+    @Test
+    void openingBetIncludesSmallBlindWhenBigBlindIsAllInFromAnte() {
+        GameState g = startWithBigBlindAllInFromAnte(100);
+        Player smallBlind = g.getPlayers().get(g.getCurrentPlayer());
+        assertThat(g.getCurrentBet()).isZero();
+        assertThat(smallBlind.getContributed()).isEqualTo(5);
+        assertThat(smallBlind.getStack()).isEqualTo(90);
+        assertThat(g.legalActions().bet()).isEqualTo(new LegalActions.Range(10, 95));
+        int pot = g.getPot();
+
+        apply(g, ActionType.BET, g.legalActions().bet().max());
+
+        assertThat(smallBlind.getContributed()).isEqualTo(95);
+        assertThat(smallBlind.getStack()).isZero();
+        assertThat(g.getPot()).isEqualTo(pot + 90);
+        assertRange(() -> startWithBigBlindAllInFromAnte(100), ActionType.BET, new LegalActions.Range(10, 95));
+    }
+
+    @Test
+    void openingBetAvailabilityUsesTotalIncludingSmallBlind() {
+        GameState shortStack = startWithBigBlindAllInFromAnte(14);
+        assertThat(shortStack.legalActions().bet()).isNull();
+        reject(shortStack, ActionType.BET, 10);
+        assertActions(() -> startWithBigBlindAllInFromAnte(15),
+                new LegalActions(true, true, null, new LegalActions.Range(10, 10), null, 10));
     }
 
     @Test
@@ -157,6 +184,15 @@ class GameStateLegalActionsTest {
         GameState g = started(10, 100, bigBlindPlayerStack);
         apply(g, ActionType.CALL, 0);
         apply(g, ActionType.CHECK, 0);
+        return g;
+    }
+
+    private static GameState startWithBigBlindAllInFromAnte(int smallBlindStack) {
+        GameState g = game(10, 200, smallBlindStack, 5);
+        g.setAnte(5);
+        g.startHand(10);
+        apply(g, ActionType.CHECK, 0);
+        assertThat(g.getCurrentPlayer()).isEqualTo(1);
         return g;
     }
 

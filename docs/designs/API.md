@@ -563,7 +563,7 @@ DB にはメールアドレスを保存しない（`sub` claim のみ使用）�
 - `viewer_membership_active`: 閲覧者がテーブルに着席中かどうか
 - `legal_actions` は `current_player` の席が選べる操作を表す。ゲーム取得、アクションの応答、全員向け WebSocket 配信（`/topic/tables/{id}/game`）で、閲覧者によらず同じ状態には同じ値を返す。ハンドが進行中でない場合や、手番の席が行動できない場合は明示的に `null` を返す。
 - 選べない操作のキーは省略する。`fold` と `check` は `true`、`call.amount` は追加支払額、`bet` と `raise` の `min` / `max` は合計拠出額の範囲（両端を含む）、`all_in.amount` は全額拠出後の合計額。額はアクション入力に使える。`fold` と `check` は `amount: 0` を送る。
-- 最小ベット額は BB。最小 raise-to は `current_bet + max(big_blind, current_bet)` で、上限はそのストリートの既投入額と残りスタックの合計。短いオールインでベッティングが再オープンされていない場合、行動済みの席では `raise` と現在のベット額を上回る `all_in` を省略する。
+- ベットとレイズの上限は、そのストリートの既拠出額と残りスタックの合計。最小ベット額は BB で、`current_bet` が 0 かつ上限が BB 以上の場合に `bet` を含める。最小 raise-to は `current_bet + max(big_blind, current_bet)`。短いオールインでベッティングが再オープンされていない場合、行動済みの席では `raise` と現在のベット額を上回る `all_in` を省略する。
 - `last_action` はゲーム取得、アクション送信の応答、WebSocket の `/topic/tables/{id}/game` に共通する。 `seq` はゲーム全体で増加するアクション履歴の通し番号、`player_index` は行動した座席。 `type` は `fold`、`check`、`call`、`bet`、`raise`、`all_in` のいずれか。 `amount` はフォールドとチェックでは 0、コールではその行動で出した額、ベット・レイズ・オールインではそのストリートの合計拠出額。ハンド開始時とオフライン卓では `null`。ブラインド、アンティ、ショーダウン、配当では更新しない。
 - `showdown_declarations`: オフラインショーダウン中の宣言状態。`{ "playerIndex": true/false }`。全員宣言完了前は未宣言プレイヤーのキーが存在しない。ショーダウン外は `null`
 

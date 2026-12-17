@@ -14,4 +14,5 @@
 - 打てない操作はキーを出力しない。進行中でなければ `legal_actions` は `null`。
 - `call.amount`: 追加で払う額。
 - `bet.min` / `bet.max` / `raise.min` / `raise.max` / `all_in.amount`: そのストリートの合計拠出額。`POST /v1/games/{id}/actions` の `amount` にそのまま使える。
+- `bet` は `current_bet` が 0 で、そのストリートの既拠出額と残りスタックの合計が BB 以上の場合に含める。`bet.min` は BB、`bet.max` はその合計額とする。
 - `fold` / `check`: `amount` は 0 を送る。

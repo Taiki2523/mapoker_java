@@ -7,7 +7,7 @@
 | fold | 真偽 | 常に | - |
 | check | 真偽 | `toCall == 0` | - |
 | call | 額 | `toCall > 0` | `min(toCall, stack)`（追加で払う額） |
-| bet | 範囲 | `currentBet == 0` かつ `stack >= BB` | `BB` 〜 `stack` |
+| bet | 範囲 | `currentBet == 0` かつ `cap >= BB` | `BB` 〜 `cap` |
 | raise | 範囲 | `currentBet > 0`、`raiseOpen` または未行動、`cap >= minTo` | `minTo` 〜 `cap` |
 | all_in | 額 | `cap <= currentBet`、`raiseOpen`、未行動のいずれか | `cap` |
 
