@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchGame } from '../api'
 import type { GameState } from '../types'
-import { subscribeHoleCards } from '../ws'
+import { subscribeGame, subscribeHoleCards } from '../ws'
 import type { HoleCardsPayload } from '../ws'
 import { useGameConnection } from './useGameConnection'
 
@@ -35,9 +35,9 @@ function deferredGame() {
 
 function connect(gameId: string, initialGame: GameState | null = null) {
   let game = initialGame
-  const acceptGame = vi.fn((next: GameState) => {
+  const acceptGame = vi.fn((next: GameState, merge?: (previous: GameState | null) => GameState) => {
     if (next.id !== gameId) return false
-    game = next
+    game = merge ? merge(game) : next
     return true
   })
   // React のフックをモックし、接続と通知を DOM なしで検証する。
@@ -77,6 +77,28 @@ describe('useGameConnection', () => {
     await refreshB
 
     expect(connection.getGame()).toBe(tableB)
+  })
+
+  it('取得と全員向け配信の合法手を受理し、本人宛手札通知後も保持する', async () => {
+    const connection = connect('B')
+    const snapshot = {
+      id: 'B',
+      players: [{ hole: ['??', '??'], current_hand: null }],
+      legal_actions: { fold: true, call: { amount: 5 } },
+    } as GameState
+    vi.mocked(fetchGame).mockResolvedValueOnce(snapshot)
+    await connection.refreshGame()
+    expect(connection.getGame()?.legal_actions).toEqual(snapshot.legal_actions)
+
+    const nextGame = { ...snapshot, legal_actions: { check: true, raise: { min: 20, max: 100 } } } as GameState
+    vi.mocked(subscribeGame).mock.calls[0][2]({ game: nextGame, streetRevealedAt: null })
+    expect(connection.getGame()?.legal_actions).toEqual(nextGame.legal_actions)
+
+    vi.mocked(subscribeHoleCards).mock.calls[0][1]({
+      tableId: 'B', seatIndex: 0, hole: ['As', 'Ah'],
+    })
+    expect(connection.getGame()?.players[0].hole).toEqual(['As', 'Ah'])
+    expect(connection.getGame()?.legal_actions).toEqual(nextGame.legal_actions)
   })
 
   it('本人宛通知後に古い取得結果を捨て、取り直した結果を受理する', async () => {

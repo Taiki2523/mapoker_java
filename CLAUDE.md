@@ -91,7 +91,7 @@ Source roots:
 - **Transactional writes.** Updating `games`/`players` and inserting into `actions` must happen in a single transaction. See `docs/designs/db_schema.md`.
 - **Explicit SQL.** Use `JdbcTemplate` / Spring JDBC — no ORM. JSON columns serialized/deserialized with Jackson.
 - **`bet`/`raise` amount is raise-to total** (not the increment). `call` with `amount=0` is auto-call.
-- **Minimum raise** = `max(big blind, last raise size)`. Sub-min all-in is allowed but does not reopen betting (`raiseOpen=false`).
+- **Minimum raise increment** = `max(big blind, current bet)`, so the minimum raise-to is `current bet + max(big blind, current bet)`. Sub-min all-in is allowed but does not reopen betting (`raiseOpen=false`): players who already acted cannot raise, players who have not can. The current player's legal actions are returned as `legal_actions`.
 - **Odd chip rule** is configurable per game (`low_index` default, `button_left` optional).
 - **Hole card visibility**: show only to the owning player during a hand; reveal all at showdown. Visibility enforcement belongs in the HTTP layer, not the domain.
 - **Auth**: Google ID token verification in infrastructure layer. `SPRING_PROFILES_ACTIVE=local` disables auth for development.

@@ -1,18 +1,15 @@
-import type { BetPreset, GameState, Player } from '../../types'
+import { betSelection, clampBetAmount, makeBetPresets } from '../../betting'
+import type { GameState, Player } from '../../types'
 import { CardFace } from '../Card'
 import { t } from '../../i18n'
 
 type Props = {
-  game: GameState | null
+  game: GameState
   mySeatIndex: number | null
   canAct: boolean
   loading: boolean
-  toCall: number
-  minRaise: number
-  maxBet: number
-  betPresets: BetPreset[]
   actionAmount: number
-  setActionAmount: (n: number) => void
+  setActionAmount: (amount: number) => void
   myHandName: string | null
   currentPlayer: Player | null
   stackMode: 'chips' | 'bb'
@@ -23,12 +20,15 @@ type Props = {
 }
 
 export function ActionPanel({
-  game, mySeatIndex, canAct, loading,
-  toCall, minRaise, maxBet, betPresets, actionAmount, setActionAmount,
+  game, mySeatIndex, canAct, loading, actionAmount, setActionAmount,
   myHandName, currentPlayer, stackMode, displayName, onSendAction,
   doStraddle, onToggleStraddle,
 }: Props) {
-  const bb = game?.big_blind ?? 0
+  const legalActions = game.legal_actions
+  const selection = betSelection(legalActions)
+  const displayedAmount = selection ? clampBetAmount(actionAmount, selection) : 0
+  const betPresets = makeBetPresets(game, selection)
+  const bb = game.big_blind
   const fmt = (chips: number) => {
     if (stackMode === 'bb' && bb > 0) {
       return `${Math.round((chips / bb) * 10) / 10}BB`
@@ -36,11 +36,11 @@ export function ActionPanel({
     return `¥${chips}`
   }
 
-  const canCheck = toCall === 0
+  const canCheck = Boolean(legalActions?.check)
+  const call = legalActions?.call
   const step = bb > 0 ? bb : 1
   const adjustAmount = (delta: number) => {
-    const next = actionAmount + delta * step
-    setActionAmount(Math.min(Math.max(minRaise, next), maxBet))
+    if (selection) setActionAmount(clampBetAmount(displayedAmount + delta * step, selection))
   }
 
   return (
@@ -70,7 +70,7 @@ export function ActionPanel({
         </div>
       </div>
 
-      {canAct && (
+      {canAct && selection && (
         <div className="bet-control-row">
           <div className="bet-presets">
             {betPresets.map((p) => (
@@ -83,24 +83,25 @@ export function ActionPanel({
             <button
               className="bet-step-btn"
               onClick={() => adjustAmount(-1)}
-              disabled={actionAmount <= minRaise}
+              disabled={displayedAmount <= selection.min}
               aria-label="-1BB"
             >−</button>
             <input
               type="range"
               className="bet-slider"
-              min={minRaise}
-              max={Math.max(maxBet, minRaise)}
-              value={actionAmount}
+              min={selection.min}
+              max={selection.max}
+              disabled={selection.min === selection.max}
+              value={displayedAmount}
               onChange={(e) => setActionAmount(Number(e.target.value))}
             />
             <button
               className="bet-step-btn"
               onClick={() => adjustAmount(1)}
-              disabled={actionAmount >= maxBet}
+              disabled={displayedAmount >= selection.max}
               aria-label="+1BB"
             >＋</button>
-            <span className="bet-slider-value">{fmt(actionAmount)}</span>
+            <span className="bet-slider-value">{fmt(displayedAmount)}</span>
           </div>
         </div>
       )}
@@ -110,7 +111,7 @@ export function ActionPanel({
           <button
             className="fold-btn"
             onClick={() => onSendAction('fold', 0)}
-            disabled={!canAct || loading || canCheck}
+            disabled={loading || !legalActions?.fold || canCheck}
             title={canCheck ? 'チェックできます' : undefined}
           >
             {t('fold')}
@@ -118,23 +119,23 @@ export function ActionPanel({
           <button
             className="call-btn"
             onClick={() => onSendAction(canCheck ? 'check' : 'call', 0)}
-            disabled={!canAct || loading}
+            disabled={loading || (!canCheck && !call)}
           >
-            {canCheck ? t('check') : `${t('call')} ${fmt(toCall)}`}
+            {canCheck ? t('check') : call ? `${t('call')} ${fmt(call.amount)}` : t('call')}
           </button>
           <button
             className="raise-btn"
-            onClick={() => onSendAction(game?.current_bet === 0 ? 'bet' : 'raise', actionAmount)}
-            disabled={!canAct || loading || actionAmount < minRaise}
+            onClick={() => selection && onSendAction(selection.type, displayedAmount)}
+            disabled={loading || !selection}
           >
-            {game?.current_bet === 0
-              ? `${t('betLabel')} ${fmt(actionAmount)}`
-              : `${t('raiseLabel')} ${fmt(actionAmount)}`}
+            {selection
+              ? `${t(selection.type === 'bet' ? 'betLabel' : 'raiseLabel')} ${fmt(displayedAmount)}`
+              : t('raiseLabel')}
           </button>
           <button
             className="allin-btn"
             onClick={() => onSendAction('all_in', 0)}
-            disabled={!canAct || loading}
+            disabled={loading || !legalActions?.all_in}
           >
             {t('allInBtn')}
           </button>

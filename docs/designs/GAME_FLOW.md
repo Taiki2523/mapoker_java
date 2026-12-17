@@ -161,18 +161,18 @@ graph TD
     R -- Yes --> S[callを適用]
     K -->|bet| T{currentBetは0か}
     T -- No --> Z2[cannot bet]
-    T -- Yes --> U{amountはbigBlind以上かつstack以内か}
+    T -- Yes --> U{amountはbigBlind以上かつcontributed+stack以内か}
     U -- No --> Z2[bet invalid]
     U -- Yes --> V[betを適用]
     K -->|raise| W{currentBetは0より大か}
     W -- No --> Z2[cannot raise]
-    W -- Yes --> X{raiseOpenはtrueか}
+    W -- Yes --> X{raiseOpenはtrue、または未行動か}
     X -- No --> Z2[betting not reopened]
     X -- Yes --> Y{amountはcurrentBet超か}
     Y -- No --> Z2[raise too small]
     Y -- Yes --> AA{raiseSizeはminRaise以上か}
     AA -- No --> Z2[min raise不足]
-    AA -- Yes --> AB{amountはstack以内か}
+    AA -- Yes --> AB{amountはcontributed+stack以内か}
     AB -- No --> Z2[raise exceeds stack]
     AB -- Yes --> AC[raiseを適用]
     K -->|all_in| AD[all-inを適用]
