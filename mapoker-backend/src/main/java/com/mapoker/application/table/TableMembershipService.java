@@ -186,9 +186,7 @@ public class TableMembershipService {
             members.removeIf(c -> c.name().equals(member.name()) && c.seatIndex() == member.seatIndex());
             members.sort(Comparator.comparingInt(TableMemberRecord::seatIndex));
             store.tableMembers.put(table.id(), members);
-            cashOutSeatStackIfPossible(
-                    member.publicId() != null ? member.publicId() : member.name(),
-                    table.gameId(), member.seatIndex());
+            cashOutSeatStackIfPossible(member.publicId(), table.gameId(), member.seatIndex());
             userTableHistoryService.recordLeave(member.name(), table.id(), member.seatIndex());
             List<TableMemberRecord> result = List.copyOf(members);
             store.trackEmptyTable(table.id(), result);
@@ -219,9 +217,7 @@ public class TableMembershipService {
                     remaining.add(member);
                     continue;
                 }
-                cashOutSeatStackIfPossible(
-                        member.publicId() != null ? member.publicId() : member.name(),
-                        table.gameId(), member.seatIndex());
+                cashOutSeatStackIfPossible(member.publicId(), table.gameId(), member.seatIndex());
                 userTableHistoryService.recordLeave(member.name(), table.id(), member.seatIndex());
             }
             remaining.sort(Comparator.comparingInt(TableMemberRecord::seatIndex));
@@ -260,12 +256,16 @@ public class TableMembershipService {
         }
     }
 
-    private void cashOutSeatStackIfPossible(String publicIdOrName, String gameId, int seatIndex) {
+    /**
+     * 席のスタックを 0 にする。ウォレットへ戻すのは publicId を持つ認証済みメンバーだけで、
+     * ゲストは参加時にウォレットから引き落としていないため、スタックを消すだけにする。
+     */
+    private void cashOutSeatStackIfPossible(String publicId, String gameId, int seatIndex) {
         int stack = gameLifecycle.getSeatStack(gameId, seatIndex);
         if (stack <= 0) return;
         WalletService walletService = walletServiceProvider.getIfAvailable();
-        if (walletService != null && publicIdOrName != null) {
-            walletService.cashOut(publicIdOrName, gameId, stack);
+        if (walletService != null && publicId != null) {
+            walletService.cashOut(publicId, gameId, stack);
         }
         gameLifecycle.setSeatStack(gameId, seatIndex, 0);
     }
