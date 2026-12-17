@@ -225,6 +225,7 @@ class MembershipConsistencyTest {
             game.applyAction(current, current == alice
                     ? Action.of(ActionType.RAISE, 500) : Action.of(ActionType.CALL, 0));
         }
+        gameRepo.update(gameId, game);
         assertThat(game.getStatus()).isEqualTo(GameStatus.IN_PROGRESS);
         assertThat(game.getPlayers().get(alice).isAllIn()).isTrue();
         assertThat(stackOf(alice)).isZero();
@@ -235,9 +236,11 @@ class MembershipConsistencyTest {
         assertThat(stackOf(alice)).isZero();
         assertThat(canRebuy(gameId, alice)).isFalse();
 
+        game = gameRead.getGame(gameId);
         while (game.getStatus() == GameStatus.IN_PROGRESS) {
             game.applyAction(game.getCurrentPlayer(), Action.of(ActionType.CHECK, 0));
         }
+        gameRepo.update(gameId, game);
         assertThat(game.getStatus()).isEqualTo(GameStatus.SHOWDOWN);
         service.join(tableId, "alice", 700, "alice#0001", null, "pid-1");
         assertThat(stackOf(alice)).isZero();
@@ -245,8 +248,10 @@ class MembershipConsistencyTest {
         verify(wallet).buyIn("pid-1", tableId, 500);
         verifyNoMoreInteractions(wallet);
 
+        game = gameRead.getGame(gameId);
         ShowdownResult showdown = game.resolveShowdownManual(List.of(bob));
         game.applyPayouts(showdown.payouts());
+        gameRepo.update(gameId, game);
         assertThat(game.getStatus()).isEqualTo(GameStatus.FINISHED);
         assertThat(stackOf(alice)).isZero();
         assertThat(canRebuy(gameId, alice)).isTrue();
