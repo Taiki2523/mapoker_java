@@ -5,9 +5,8 @@ import type { LastAction } from './types'
 const call = (seq: number): LastAction => ({ seq, player_index: 1, type: 'call', amount: 20 })
 
 describe('last action observation', () => {
-  it('records the first snapshot again on connect and reconnect, even before a render', () => {
+  it('records the first snapshot and starts a new baseline on reconnect', () => {
     const observer = createLastActionObserver('a')
-    observer.resetOnConnect('a')
     // HTTP arrives before WebSocket on the first connection.
     expect(observer.accept('a', call(12), 'in_progress')).toEqual({ seq: 12, display: false, cancelPending: false })
     expect(observer.accept('a', call(13), 'in_progress')).toEqual({ seq: 13, display: true, cancelPending: false })
@@ -47,6 +46,14 @@ describe('last action observation', () => {
     expect(observer.accept('a', null, 'in_progress'))
       .toEqual({ seq: 13, display: false, cancelPending: true })
     expect(observer.accept('a', call(14), 'in_progress')?.display).toBe(true)
+  })
+
+  it('cancels the final action even when an older GET arrives before the next hand', () => {
+    const observer = createLastActionObserver('a')
+    observer.accept('a', call(11), 'in_progress')
+    expect(observer.accept('a', call(13), 'finished')?.display).toBe(true)
+    expect(observer.accept('a', call(12), 'in_progress')?.display).toBe(false)
+    expect(observer.accept('a', null, 'in_progress')?.cancelPending).toBe(true)
   })
 
   it('observes null after a reset and retains the high-water mark across hands', () => {
