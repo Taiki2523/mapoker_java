@@ -275,7 +275,7 @@ export function TableArea({
           </div>
         ) : (
           <div className="felt-center">
-            {!isShowdown && <div className="pot-display">POT {formatStack(game.pot_total - game.players.reduce((s, p) => s + p.contributed, 0))}</div>}
+            {(!isShowdown || game.result_held) && <div className="pot-display">POT {formatStack(game.pot_total - game.players.reduce((s, p) => s + p.contributed, 0))}</div>}
             <div className="community-cards-row">
               {communitySlots.map((card, idx) => (
                 <span

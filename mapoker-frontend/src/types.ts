@@ -24,6 +24,8 @@ export type LastAction = {
 }
 
 export type GameState = {
+  /** 画面だけで使う。結果表示を保持中の状態（API は返さない） */
+  result_held?: boolean
   last_action?: LastAction | null
   id: string
   status: string

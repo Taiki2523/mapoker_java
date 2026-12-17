@@ -407,7 +407,7 @@ class TableControllerIntegrationTest {
         mockMvc.perform(post("/v1/tables/{id}/leave", tableId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"seat_index":%d}
+                                {"name":"alice","seat_index":%d}
                                 """.formatted(seatIndex)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.members").isEmpty());
