@@ -227,7 +227,7 @@ When porting logic, read the Go source at `/home/taiki/projects/mapoker/internal
 
 - 実装と文書作業: `codex exec -s workspace-write -o <結果ファイル> - < <依頼ファイル> > <ログ> 2>&1`
 - 調査: `codex exec -s read-only -o <結果ファイル> - < <依頼ファイル> > <ログ> 2>&1`（Web 調査は `-c 'web_search="live"'` を加える）
-- レビュー: `codex exec review --base origin/main -c 'sandbox_mode="read-only"' -o <結果ファイル> > <ログ> 2>&1`（未コミット分は `--base origin/main` を `--uncommitted` に替える）
+- レビュー: `codex exec review --base origin/<PR の向き先> -c 'sandbox_mode="read-only"' -o <結果ファイル> > <ログ> 2>&1`（通常のブランチは `origin/develop`、リリース PR（develop → main）は `origin/main`。未コミット分は `--base origin/<PR の向き先>` を `--uncommitted` に替える）
 - ビルドやテストのキャッシュがサンドボックス外にある場合は、`-c 'shell_environment_policy.set.<変数名>="/tmp/<ディレクトリ>"'` で書き込める場所を指定する。
 - 依頼には使うスキル、目的、仕様ディレクトリまたは対象パス、完了条件、検証コマンドを書き、ファイル内容は貼らない。
 - 長い処理はバックグラウンドで実行する。読むのは結果ファイルだけにし、ログは失敗時に該当箇所を読む。
