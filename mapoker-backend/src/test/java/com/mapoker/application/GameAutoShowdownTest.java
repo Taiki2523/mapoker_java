@@ -17,6 +17,7 @@ import com.mapoker.application.game.GameLifecycleService;
 import com.mapoker.application.game.GameReadService;
 import com.mapoker.application.history.HandHistoryService;
 import com.mapoker.application.history.UserTableHistoryService;
+import com.mapoker.application.table.TableStore;
 import com.mapoker.application.table.TableMembershipService;
 import com.mapoker.application.table.TableQueryService;
 import com.mapoker.application.table.TableRecord;
@@ -70,9 +71,10 @@ class GameAutoShowdownTest {
         var history = new HandHistoryService(historyRepo,
                 new UserTableHistoryService(new InMemoryUserTableHistoryRepository()));
         read = new GameReadService(repo);
+        TableStore tableStore = new TableStore();
         action = new GameActionService(repo, read, history, provider((TableMembershipService) null),
-                provider(tableQuery), provider(publisher));
-        lifecycle = new GameLifecycleService(repo, read, provider(publisher), action);
+                provider(tableQuery), provider(publisher), tableStore);
+        lifecycle = new GameLifecycleService(repo, read, provider(publisher), action, tableStore);
     }
 
     @BeforeEach

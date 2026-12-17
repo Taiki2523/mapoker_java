@@ -53,8 +53,8 @@ class MembershipConsistencyTest {
 
         var gameRepo = new InMemoryGameRepository();
         gameRead = new GameReadService(gameRepo);
-        gameLifecycle = new GameLifecycleService(gameRepo, gameRead, publisher, mock(GameActionService.class));
         store = new TableStore();
+        gameLifecycle = new GameLifecycleService(gameRepo, gameRead, publisher, mock(GameActionService.class), store);
         var events = new TableEventPublisher(publisher, gameRead);
         var query = new TableQueryService(store, gameRead, () -> false);
         var props = new GameProperties(OddChipRule.LOW_INDEX, "Player");

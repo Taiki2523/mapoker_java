@@ -6,6 +6,7 @@ import com.mapoker.application.game.GameLifecycleService;
 import com.mapoker.application.game.GameReadService;
 import com.mapoker.application.history.HandHistoryService;
 import com.mapoker.application.history.UserTableHistoryService;
+import com.mapoker.application.table.TableStore;
 import com.mapoker.application.table.TableLifecycleService;
 import com.mapoker.application.table.TableMembershipService;
 import com.mapoker.application.table.TableQueryService;
@@ -77,8 +78,9 @@ class GameServiceTest {
         var handHistoryService = new HandHistoryService(historyRepo, userTableHistoryService);
 
         gameRead = new GameReadService(gameRepo);
-        gameAction = new GameActionService(gameRepo, gameRead, handHistoryService, tableMembershipProvider, tableQueryProvider, publisherProvider);
-        gameLifecycle = new GameLifecycleService(gameRepo, gameRead, publisherProvider, gameAction);
+        TableStore tableStore = new TableStore();
+        gameAction = new GameActionService(gameRepo, gameRead, handHistoryService, tableMembershipProvider, tableQueryProvider, publisherProvider, tableStore);
+        gameLifecycle = new GameLifecycleService(gameRepo, gameRead, publisherProvider, gameAction, tableStore);
     }
 
     // -----------------------------------------------------------------------

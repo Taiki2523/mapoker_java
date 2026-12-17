@@ -1,6 +1,7 @@
 package com.mapoker.application.game;
 
 import com.mapoker.application.ports.GameRepository;
+import com.mapoker.application.table.TableStore;
 import com.mapoker.domain.game.GameState;
 import com.mapoker.domain.game.GameStatus;
 import com.mapoker.domain.game.OddChipRule;
@@ -23,6 +24,7 @@ public class GameLifecycleService {
 
     private static final String STANDALONE_ID_PREFIX = "game-";
 
+    private final TableStore tableStore;
     private final GameRepository gameRepository;
     private final GameReadService readService;
     private final GameActionService gameAction;
@@ -31,7 +33,9 @@ public class GameLifecycleService {
     public GameLifecycleService(GameRepository gameRepository,
                                 GameReadService readService,
                                 ObjectProvider<GameEventPublisher> eventPublisherProvider,
-                                GameActionService gameAction) {
+                                GameActionService gameAction,
+                                TableStore tableStore) {
+        this.tableStore = tableStore;
         this.gameRepository = gameRepository;
         this.readService = readService;
         this.gameAction = gameAction;
@@ -85,42 +89,52 @@ public class GameLifecycleService {
     }
 
     public GameState startHand(String id, int bigBlind, boolean doStraddle, boolean skipCardDeal) {
-        GameState state = readService.getGame(id);
-        state.startHand(bigBlind, doStraddle, skipCardDeal);
-        if (!skipCardDeal && state.getStatus() == GameStatus.SHOWDOWN) {
-            gameAction.completeShowdownAtStart(id, state);
+        synchronized (tableStore.lock(id)) {
+            GameState state = readService.getGame(id);
+            state.startHand(bigBlind, doStraddle, skipCardDeal);
+            if (!skipCardDeal && state.getStatus() == GameStatus.SHOWDOWN) {
+                gameAction.completeShowdownAtStart(id, state);
+                return state;
+            }
+            gameRepository.update(id, state);
+            publishGame(id, state);
+            if (!skipCardDeal) {
+                publishHoleCards(id, state);
+            }
             return state;
         }
-        gameRepository.update(id, state);
-        publishGame(id, state);
-        if (!skipCardDeal) {
-            publishHoleCards(id, state);
-        }
-        return state;
     }
 
     public void setStraddleIntent(String id, boolean straddle) {
-        GameState state = readService.getGame(id);
-        state.setNextHandStraddle(straddle);
-        gameRepository.update(id, state);
+        synchronized (tableStore.lock(id)) {
+            GameState state = readService.getGame(id);
+            state.setNextHandStraddle(straddle);
+            gameRepository.update(id, state);
+        }
     }
 
     public void setButtonIndex(String tableId, int buttonIndex) {
-        GameState state = readService.getGame(tableId);
-        state.setButtonIndex(buttonIndex);
-        gameRepository.update(tableId, state);
+        synchronized (tableStore.lock(tableId)) {
+            GameState state = readService.getGame(tableId);
+            state.setButtonIndex(buttonIndex);
+            gameRepository.update(tableId, state);
+        }
     }
 
     public void setSeatStack(String tableId, int seatIndex, int amount) {
-        GameState state = readService.getGame(tableId);
-        state.getPlayers().get(seatIndex).setStack(amount);
-        gameRepository.update(tableId, state);
+        synchronized (tableStore.lock(tableId)) {
+            GameState state = readService.getGame(tableId);
+            state.getPlayers().get(seatIndex).setStack(amount);
+            gameRepository.update(tableId, state);
+        }
     }
 
     public void setSittingOut(String tableId, int seatIndex, boolean value) {
-        GameState state = readService.getGame(tableId);
-        state.getPlayers().get(seatIndex).setSittingOut(value);
-        gameRepository.update(tableId, state);
+        synchronized (tableStore.lock(tableId)) {
+            GameState state = readService.getGame(tableId);
+            state.getPlayers().get(seatIndex).setSittingOut(value);
+            gameRepository.update(tableId, state);
+        }
     }
 
     public int getSeatStack(String tableId, int seatIndex) {

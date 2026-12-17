@@ -54,8 +54,8 @@ class LeavePublishesGameStateTest {
 
         var gameRepo = new InMemoryGameRepository();
         gameRead = new GameReadService(gameRepo);
-        var gameLifecycle = new GameLifecycleService(gameRepo, gameRead, publisherProvider, mock(GameActionService.class));
         store = new TableStore();
+        var gameLifecycle = new GameLifecycleService(gameRepo, gameRead, publisherProvider, mock(GameActionService.class), store);
         var events = new TableEventPublisher(publisherProvider, gameRead);
         var query = new TableQueryService(store, gameRead, () -> false);
         var props = new GameProperties(OddChipRule.LOW_INDEX, "Player");
