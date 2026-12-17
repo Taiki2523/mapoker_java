@@ -86,7 +86,13 @@ class PostgresPersistenceIntegrationTest extends CompatibilityTestSupport.Postgr
                 OddChipRule.LOW_INDEX
         );
 
-        var started = gameLifecycle.startHand(game.getId(), 10);
+        var waiting = gameService.getGame(game.getId());
+        assertThat(waiting.getStatus()).isEqualTo(GameStatus.FINISHED);
+        assertThat(waiting.getButtonIndex()).isZero();
+
+        var started = tableLifecycleService.startHand(game.getId(), 10);
+        assertThat(started.getButtonIndex()).isZero();
+        assertThat(started.getPot()).isEqualTo(15);
         assertThat(gameService.getGame(game.getId()).getLastAction()).isNull();
         int actor = started.getCurrentPlayer();
         var nextState = gameAction.applyAction(game.getId(), actor, ActionType.CALL, 0);
@@ -94,7 +100,7 @@ class PostgresPersistenceIntegrationTest extends CompatibilityTestSupport.Postgr
 
         assertThat(nextState.getStatus()).isIn(GameStatus.IN_PROGRESS, GameStatus.SHOWDOWN, GameStatus.FINISHED);
         assertThat(reloaded.getPlayers()).hasSize(2);
-        assertThat(reloaded.getPlayers()).allSatisfy(player -> assertThat(player.getHole()).hasSize(2));
+        assertThat(reloaded.getPlayers()).allSatisfy(player -> assertThat(player.getHole()).hasSize(2).doesNotContainNull());
         assertThat(gameService.getActions(game.getId())).hasSize(1);
         assertThat(reloaded.getLastAction()).isEqualTo(new LastAction(1, actor, ActionType.CALL, 5));
         gameAction.applyAction(game.getId(), reloaded.getCurrentPlayer(), ActionType.FOLD, 0);

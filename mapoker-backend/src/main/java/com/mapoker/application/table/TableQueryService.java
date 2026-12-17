@@ -1,5 +1,6 @@
 package com.mapoker.application.table;
 
+import com.mapoker.application.game.GameLifecycleService;
 import com.mapoker.application.game.GameReadService;
 import com.mapoker.domain.game.GameState;
 import com.mapoker.domain.game.GameStatus;
@@ -78,6 +79,20 @@ public class TableQueryService {
         TableRecord table = getTable(id);
         store.tableMembers.putIfAbsent(table.id(), new ArrayList<>());
         return List.copyOf(store.tableMembers.get(table.id()));
+    }
+
+    /** 離席予定者を除く在席数。参加者一覧が空の単体ゲームでは -1 を返す。 */
+    public int seatedCountForHandStart(String id) {
+        List<TableMemberRecord> members;
+        try {
+            members = getMembers(id);
+        } catch (NoSuchElementException e) {
+            members = List.of();
+        }
+        if (members.isEmpty() && GameLifecycleService.isStandaloneGame(id)) {
+            return -1;
+        }
+        return (int) members.stream().filter(m -> !m.pendingLeave()).count();
     }
 
     public Integer findSeatIndex(String id, String memberName) {

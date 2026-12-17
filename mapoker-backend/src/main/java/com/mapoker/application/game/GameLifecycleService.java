@@ -21,15 +21,20 @@ import java.util.UUID;
 @Service
 public class GameLifecycleService {
 
+    private static final String STANDALONE_ID_PREFIX = "game-";
+
     private final GameRepository gameRepository;
     private final GameReadService readService;
+    private final GameActionService gameAction;
     private final ObjectProvider<GameEventPublisher> eventPublisherProvider;
 
     public GameLifecycleService(GameRepository gameRepository,
                                 GameReadService readService,
-                                ObjectProvider<GameEventPublisher> eventPublisherProvider) {
+                                ObjectProvider<GameEventPublisher> eventPublisherProvider,
+                                GameActionService gameAction) {
         this.gameRepository = gameRepository;
         this.readService = readService;
+        this.gameAction = gameAction;
         this.eventPublisherProvider = eventPublisherProvider;
     }
 
@@ -39,11 +44,15 @@ public class GameLifecycleService {
                 .map(pi -> new Player(pi.id(), pi.stack()))
                 .toList();
         Random rng = seed != null ? new Random(seed) : new SecureRandom();
-        GameState state = GameState.newGame(players, buttonIndex, bigBlind, rng, oddChipRule);
-        String id = UUID.randomUUID().toString();
+        GameState state = GameState.newStandaloneGame(players, buttonIndex, bigBlind, rng, oddChipRule);
+        String id = STANDALONE_ID_PREFIX + UUID.randomUUID();
         state.setId(id);
         gameRepository.create(id, state);
         return state;
+    }
+
+    public static boolean isStandaloneGame(String id) {
+        return id.startsWith(STANDALONE_ID_PREFIX);
     }
 
     public GameState createRingGame(List<PlayerInput> playerInputs, int bigBlind, OddChipRule oddChipRule) {
@@ -78,6 +87,10 @@ public class GameLifecycleService {
     public GameState startHand(String id, int bigBlind, boolean doStraddle, boolean skipCardDeal) {
         GameState state = readService.getGame(id);
         state.startHand(bigBlind, doStraddle, skipCardDeal);
+        if (!skipCardDeal && state.getStatus() == GameStatus.SHOWDOWN) {
+            gameAction.completeShowdownAtStart(id, state);
+            return state;
+        }
         gameRepository.update(id, state);
         publishGame(id, state);
         if (!skipCardDeal) {

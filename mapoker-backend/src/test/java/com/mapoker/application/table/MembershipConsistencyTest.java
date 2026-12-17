@@ -1,5 +1,6 @@
 package com.mapoker.application.table;
 
+import com.mapoker.application.game.GameActionService;
 import com.mapoker.application.game.GameLifecycleService;
 import com.mapoker.application.game.GameReadService;
 import com.mapoker.application.history.UserTableHistoryService;
@@ -52,7 +53,7 @@ class MembershipConsistencyTest {
 
         var gameRepo = new InMemoryGameRepository();
         gameRead = new GameReadService(gameRepo);
-        gameLifecycle = new GameLifecycleService(gameRepo, gameRead, publisher);
+        gameLifecycle = new GameLifecycleService(gameRepo, gameRead, publisher, mock(GameActionService.class));
         store = new TableStore();
         var events = new TableEventPublisher(publisher, gameRead);
         var query = new TableQueryService(store, gameRead, () -> false);

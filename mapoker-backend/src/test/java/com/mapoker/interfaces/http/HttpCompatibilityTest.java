@@ -100,7 +100,9 @@ class HttpCompatibilityTest extends CompatibilityTestSupport.Mvc {
 
     @Test
     void createsAndListsGamesUsingWireNamesAndEnumLabels() throws Exception {
-        GameState game = newGame();
+        GameState game = GameState.newStandaloneGame(List.of(new Player("first", 100), new Player("second", 100)),
+                0, 10, new Random(42), OddChipRule.BUTTON_LEFT);
+        game.setId("game");
         when(gameLifecycle.createGame(List.of(new PlayerInput("first", 100), new PlayerInput("second", 100)),
                 0, 10, 42L, OddChipRule.BUTTON_LEFT)).thenReturn(game);
         when(gameRead.listGames()).thenReturn(List.of(game()));
@@ -113,7 +115,7 @@ class HttpCompatibilityTest extends CompatibilityTestSupport.Mvc {
                 .andExpect(jsonPath("$.id").value("game"))
                 .andExpect(jsonPath("$.current_player").isNumber())
                 .andExpect(jsonPath("$.big_blind").value(10))
-                .andExpect(jsonPath("$.status").value("in_progress"))
+                .andExpect(jsonPath("$.status").value("finished"))
                 .andExpect(jsonPath("$.street").value("preflop"))
                 .andExpect(jsonPath("$.odd_chip_rule").value("button_left"))
                 .andExpect(jsonPath("$.community").isArray())

@@ -94,7 +94,7 @@ class GameResponseVisibilityTest {
                 0, 10, new Random(42), OddChipRule.LOW_INDEX);
         game.startHand(10);
 
-        assertThat(game.getStatus()).isEqualTo(GameStatus.IN_PROGRESS);
+        assertThat(game.getStatus()).isEqualTo(GameStatus.SHOWDOWN);
         assertVisibleSeats(game, null, false, 0, 1);
     }
 

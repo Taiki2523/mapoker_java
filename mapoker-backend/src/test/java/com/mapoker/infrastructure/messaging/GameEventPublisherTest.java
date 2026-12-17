@@ -99,6 +99,20 @@ class GameEventPublisherTest {
     }
 
     @Test
+    void standaloneGameWithoutMembersCanStartInBroadcast() {
+        String id = "game-standalone";
+        when(provider.getIfAvailable()).thenReturn(tables);
+        when(tables.seatedCountForHandStart(id)).thenCallRealMethod();
+        when(tables.getMembers(id)).thenReturn(List.of());
+
+        publisher.publishGameState(id, game());
+
+        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+        verify(messaging).convertAndSend(eq("/topic/tables/" + id + "/game"), captor.capture());
+        assertThat(((GameBroadcastPayload) captor.getValue()).game().canStartHand()).isTrue();
+    }
+
+    @Test
     void broadcastDoesNotCarryAnyCurrentHand() {
         tableOfType("ring");
         publisher.publishGameState("t1", game());
