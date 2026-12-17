@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { clearSession, readSession, writeSession } from '../api'
+import { inferSeatIndex } from '../seat'
 import type { RoomMember, StoredSession } from '../types'
 
 /**
@@ -27,8 +28,8 @@ export function useTableSession(gameId: string, roster: RoomMember[]) {
   // roster に自分がいたら seatIndex を推論
   useEffect(() => {
     if (!gameId || !myName.trim() || mySeatIndex !== null) return
-    const member = roster.find((m) => m.name === myName.trim())
-    if (member) setMySeatIndex(member.seatIndex)
+    const seatIndex = inferSeatIndex(roster, myName)
+    if (seatIndex !== null) setMySeatIndex(seatIndex)
   }, [gameId, myName, mySeatIndex, roster])
 
   // 座席衝突（別人が同じシートを取った）でリセット
@@ -42,11 +43,7 @@ export function useTableSession(gameId: string, roster: RoomMember[]) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roster])
 
-  const inferredSeatIndex = useMemo(() => {
-    if (!myName.trim()) return null
-    const member = roster.find((m) => m.name === myName.trim())
-    return member ? member.seatIndex : null
-  }, [myName, roster])
+  const inferredSeatIndex = useMemo(() => inferSeatIndex(roster, myName), [myName, roster])
 
   const mySeat = useMemo(
     () => mySeatIndex ?? inferredSeatIndex,

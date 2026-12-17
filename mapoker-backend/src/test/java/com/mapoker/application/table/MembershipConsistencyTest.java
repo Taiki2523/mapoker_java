@@ -104,6 +104,17 @@ class MembershipConsistencyTest {
     }
 
     @Test
+    void guestLeaveRequiresName() {
+        int seat = service.join(tableId, "alice", 500).assignedSeatIndex();
+
+        assertThat(service.leave(tableId, null, seat)).hasSize(1);
+        assertThat(service.leave(tableId, " ", seat)).hasSize(1);
+        assertThat(stackOf(seat)).isEqualTo(500);
+
+        assertThat(service.leave(tableId, "alice", seat)).isEmpty();
+    }
+
+    @Test
     void reconnectKeepsIdentityFields() {
         int seat = service.join(tableId, "alice", 500, "alice#0001", null, "pid-1").assignedSeatIndex();
 
@@ -255,12 +266,5 @@ class MembershipConsistencyTest {
 
         var removed = service.leave(tableId, "frank", seat);
         assertThat(removed).isEmpty();
-    }
-
-    @Test
-    void guestLeaveWithSeatIndexOnlyStillWorks() {
-        int seat = service.join(tableId, "gina", 500).assignedSeatIndex();
-
-        assertThat(service.leave(tableId, null, seat)).isEmpty();
     }
 }
