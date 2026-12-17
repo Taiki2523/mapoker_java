@@ -1,7 +1,8 @@
 #!/bin/sh
 # テストと動作確認に必要なツールを確認する。必須が欠けたときだけ失敗する。
-# Node の版は package.json に宣言がないため、依存する Vite の engines
-# (^20.19.0 || >=22.12.0) を下限とし、CI と Dockerfile の 24 以外は警告する。
+# Node の版は package.json に宣言がないため、ローカルのチェックが動かすツール
+# (package-lock の vite、vitest など) の engines をすべて満たすことを必須とし、
+# CI と Dockerfile の 24 以外は警告する。
 set -u
 cd "$(dirname "$0")/.."
 
@@ -12,25 +13,52 @@ warn() { printf 'WARN    %-10s %s\n' "$1" "$2"; }
 has() { command -v "$1" >/dev/null 2>&1; }
 
 # 必須
-if has java; then
-    jv=$(java -version 2>&1 | sed -n '1s/.*version "\([^"]*\)".*/\1/p')
-    if [ "${jv%%.*}" = 21 ]; then ok java "$jv"
-    else miss java "${jv:-unknown} (21 が必要: sudo apt install openjdk-21-jdk か sdk install java 21-tem)"; fi
+jdk_hint='JDK 21 が必要: sudo apt install openjdk-21-jdk か sdk install java 21-tem'
+# mapoker-backend/mvnw と同じく JAVA_HOME を優先し、なければ PATH の java を使う。
+if [ -n "${JAVA_HOME-}" ]; then
+    javacmd=$JAVA_HOME/bin/java; javaccmd=$JAVA_HOME/bin/javac; jsrc="JAVA_HOME=$JAVA_HOME"
 else
-    miss java '21 が必要: sudo apt install openjdk-21-jdk か sdk install java 21-tem'
+    javacmd=$(command -v java 2>/dev/null || true)
+    if [ -n "$javacmd" ] && real=$(readlink -f "$javacmd" 2>/dev/null); then javacmd=$real; fi
+    javaccmd=${javacmd%/*}/javac; jsrc=PATH
+fi
+if [ -z "$javacmd" ] || [ ! -x "$javacmd" ]; then
+    miss java "java がない ($jsrc)。$jdk_hint"
+else
+    jv=$("$javacmd" -version 2>&1 | sed -n '1s/.*version "\([^"]*\)".*/\1/p')
+    if [ "${jv%%.*}" != 21 ]; then
+        miss java "${jv:-unknown} ($javacmd)。$jdk_hint"
+    elif [ ! -x "$javaccmd" ]; then
+        miss java "$jv だが javac がない ($javaccmd、JRE のみ)。$jdk_hint"
+    else
+        ok java "$jv"
+    fi
 fi
 
 if has node; then
     nv=$(node -v 2>/dev/null); nv=${nv#v}
-    major=${nv%%.*}; rest=${nv#*.}; minor=${rest%%.*}
-    case "$major$minor" in *[!0-9]*|'') major=0; minor=0 ;; esac
-    if [ "$major" -gt 22 ] || { [ "$major" -eq 22 ] && [ "$minor" -ge 12 ]; } \
-        || { [ "$major" -eq 20 ] && [ "$minor" -ge 19 ]; }; then
-        if [ "$major" -eq 24 ]; then ok node "$nv"
-        else warn node "$nv (動作可。CI と Dockerfile は 24: nvm install 24)"; fi
-    else
-        miss node "$nv (^20.19.0 || >=22.12.0 が必要、推奨 24: nvm install 24)"
-    fi
+    # 失敗したパッケージと engines を「名前 範囲」で 1 行ずつ出す。空なら満たしている。
+    bad=$(node -e '
+const lock = require(process.argv[1]);
+const tools = ["vite", "vitest", "eslint", "@vitejs/plugin-react", "typescript", "@playwright/test"];
+const v = process.versions.node.split(".").map(Number);
+const cmp = (a) => { for (let i = 0; i < 3; i++) if (v[i] !== (a[i] || 0)) return v[i] - (a[i] || 0); return 0; };
+const one = (c) => {
+  const m = c.trim().match(/^(\^|>=|~)?v?(\d+)(?:\.(\d+))?(?:\.(\d+))?$/);
+  if (!m) throw new Error("未対応の範囲: " + c);
+  const a = [+m[2], +(m[3] || 0), +(m[4] || 0)];
+  if (m[1] === ">=") return cmp(a) >= 0;
+  if (m[1] === "~") return cmp(a) >= 0 && v[0] === a[0] && v[1] === a[1];
+  return cmp(a) >= 0 && v[0] === a[0];
+};
+for (const t of tools) {
+  const r = lock.packages["node_modules/" + t]?.engines?.node;
+  if (r && !r.split("||").some(one)) console.log(t + " " + r);
+}' "$PWD/mapoker-frontend/package-lock.json" 2>&1) || bad="package-lock を読めない: $bad"
+    if [ -n "$bad" ]; then
+        miss node "$nv ($(printf '%s' "$bad" | tr '\n' ';' | sed 's/;$//; s/;/; /g') を満たさない。推奨 24: nvm install 24)"
+    elif [ "${nv%%.*}" = 24 ]; then ok node "$nv"
+    else warn node "$nv (動作可。CI と Dockerfile は 24: nvm install 24)"; fi
 else
     miss node '24 を推奨: nvm install 24'
 fi
@@ -77,7 +105,11 @@ elif ! has node; then
     warn chromium 'node がないため確認できない'
 else
     rev=$(node -e 'const b=require(process.argv[1]).browsers.find(x=>x.name==="chromium");console.log(b?b.revision:"")' "$PWD/$pw/browsers.json" 2>/dev/null)
-    cache=${PLAYWRIGHT_BROWSERS_PATH:-${XDG_CACHE_HOME:-$HOME/.cache}/ms-playwright}
+    case "${PLAYWRIGHT_BROWSERS_PATH-}" in
+        0) cache=$pw/.local-browsers ;;
+        '') cache=${XDG_CACHE_HOME:-$HOME/.cache}/ms-playwright ;;
+        *) cache=$PLAYWRIGHT_BROWSERS_PATH ;;
+    esac
     if [ -n "$rev" ] && [ -f "$cache/chromium-$rev/INSTALLATION_COMPLETE" ]; then
         ok chromium "Playwright chromium-$rev"
     else
