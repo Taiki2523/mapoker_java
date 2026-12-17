@@ -42,6 +42,7 @@ class MembershipConsistencyTest {
     private TableStore store;
     private GameLifecycleService gameLifecycle;
     private GameReadService gameRead;
+    private InMemoryGameRepository gameRepo;
     private TableMembershipService service;
     private WalletService wallet;
     private String tableId;
@@ -54,7 +55,7 @@ class MembershipConsistencyTest {
         wallet = mock(WalletService.class);
         when(walletProvider.getIfAvailable()).thenReturn(wallet);
 
-        var gameRepo = new InMemoryGameRepository();
+        gameRepo = new InMemoryGameRepository();
         gameRead = new GameReadService(gameRepo);
         store = new TableStore();
         gameLifecycle = new GameLifecycleService(gameRepo, gameRead, publisher, mock(GameActionService.class), store);
@@ -183,14 +184,17 @@ class MembershipConsistencyTest {
         service.join(tableId, "alice", 500);
         int leavingSeat = service.join(tableId, "bob", 500).assignedSeatIndex();
         String gameId = store.tables.get(tableId).gameId();
-        var game = gameLifecycle.startHand(gameId, 10);
+        gameLifecycle.startHand(gameId, 10);
         int joiningSeat = service.join(tableId, "carol", 500).assignedSeatIndex();
+        var game = gameRead.getGame(gameId);
         assertThat(game.getPlayers().get(joiningSeat).isSittingOut()).isTrue();
         assertThat(service.leave(tableId, "bob", null))
                 .anyMatch(member -> member.seatIndex() == leavingSeat && member.pendingLeave());
 
+        game = gameRead.getGame(gameId);
         game.applyAction(game.getCurrentPlayer(), Action.of(ActionType.FOLD, 0));
         assertThat(game.getStatus()).isEqualTo(GameStatus.FINISHED);
+        gameRepo.update(gameId, game);
         service.processPendingLeaves(tableId);
 
         assertThat(stackOf(leavingSeat)).isZero();
@@ -221,6 +225,7 @@ class MembershipConsistencyTest {
             game.applyAction(current, current == alice
                     ? Action.of(ActionType.RAISE, 500) : Action.of(ActionType.CALL, 0));
         }
+        gameRepo.update(gameId, game);
         assertThat(game.getStatus()).isEqualTo(GameStatus.IN_PROGRESS);
         assertThat(game.getPlayers().get(alice).isAllIn()).isTrue();
         assertThat(stackOf(alice)).isZero();
@@ -231,9 +236,11 @@ class MembershipConsistencyTest {
         assertThat(stackOf(alice)).isZero();
         assertThat(canRebuy(gameId, alice)).isFalse();
 
+        game = gameRead.getGame(gameId);
         while (game.getStatus() == GameStatus.IN_PROGRESS) {
             game.applyAction(game.getCurrentPlayer(), Action.of(ActionType.CHECK, 0));
         }
+        gameRepo.update(gameId, game);
         assertThat(game.getStatus()).isEqualTo(GameStatus.SHOWDOWN);
         service.join(tableId, "alice", 700, "alice#0001", null, "pid-1");
         assertThat(stackOf(alice)).isZero();
@@ -241,8 +248,10 @@ class MembershipConsistencyTest {
         verify(wallet).buyIn("pid-1", tableId, 500);
         verifyNoMoreInteractions(wallet);
 
+        game = gameRead.getGame(gameId);
         ShowdownResult showdown = game.resolveShowdownManual(List.of(bob));
         game.applyPayouts(showdown.payouts());
+        gameRepo.update(gameId, game);
         assertThat(game.getStatus()).isEqualTo(GameStatus.FINISHED);
         assertThat(stackOf(alice)).isZero();
         assertThat(canRebuy(gameId, alice)).isTrue();

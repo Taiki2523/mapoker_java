@@ -32,6 +32,8 @@ import static org.mockito.Mockito.mock;
 class OfflineSessionServiceTest {
 
     private TableStore store;
+    private InMemoryGameRepository gameRepo;
+    private GameReadService gameRead;
     private GameLifecycleService gameLifecycle;
     private InMemoryOfflinePlayerRepository offlineRepo;
     private OfflineSessionService service;
@@ -43,8 +45,8 @@ class OfflineSessionServiceTest {
     @BeforeEach
     void setUp() {
         ObjectProvider<GameEventPublisher> publisher = mock(ObjectProvider.class);
-        var gameRepo = new InMemoryGameRepository();
-        var gameRead = new GameReadService(gameRepo);
+        gameRepo = new InMemoryGameRepository();
+        gameRead = new GameReadService(gameRepo);
         store = new TableStore();
         gameLifecycle = new GameLifecycleService(gameRepo, gameRead, publisher, mock(GameActionService.class), store);
         var query = new TableQueryService(store, gameRead, () -> false);
@@ -84,6 +86,7 @@ class OfflineSessionServiceTest {
             game.applyAction(current, current == alice
                     ? Action.of(ActionType.RAISE, 500) : Action.of(ActionType.CALL, 0));
         }
+        gameRepo.update(gameId, game);
         assertThat(game.getStatus()).isEqualTo(GameStatus.IN_PROGRESS);
         assertThat(stackOf(alice)).isZero();
         int bobStack = stackOf(bob);
@@ -97,17 +100,21 @@ class OfflineSessionServiceTest {
         assertThat(buyInOf(alice)).isEqualTo(500);
         assertThat(buyInOf(bob)).isEqualTo(1000);
 
+        game = gameRead.getGame(gameId);
         while (game.getStatus() == GameStatus.IN_PROGRESS) {
             game.applyAction(game.getCurrentPlayer(), Action.of(ActionType.CHECK, 0));
         }
+        gameRepo.update(gameId, game);
         assertThat(game.getStatus()).isEqualTo(GameStatus.SHOWDOWN);
         assertThatThrownBy(() -> service.seatPlayer(tableId, alice, "alice", 700, inviteCode))
                 .isInstanceOf(IllegalStateException.class);
         assertThat(stackOf(alice)).isZero();
         assertThat(buyInOf(alice)).isEqualTo(500);
 
+        game = gameRead.getGame(gameId);
         ShowdownResult showdown = game.resolveShowdownManual(List.of(bob));
         game.applyPayouts(showdown.payouts());
+        gameRepo.update(gameId, game);
         assertThat(game.getStatus()).isEqualTo(GameStatus.FINISHED);
 
         service.seatPlayer(tableId, alice, "alice", 700, inviteCode);
