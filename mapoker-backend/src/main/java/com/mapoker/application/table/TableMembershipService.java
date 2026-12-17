@@ -77,8 +77,10 @@ public class TableMembershipService {
                     .orElse(null);
 
             if (existing != null) {
-                int currentStack = gameLifecycle.getSeatStack(table.gameId(), existing.seatIndex());
-                if (currentStack == 0 && buyIn > 0) {
+                GameState current = gameRead.getGame(table.gameId());
+                int currentStack = current.getPlayers().get(existing.seatIndex()).getStack();
+                // 進行中のハンドに参加している席（オールインでスタック 0 の席を含む）は再バイインしない
+                if (currentStack == 0 && buyIn > 0 && !current.isSeatInActiveHand(existing.seatIndex())) {
                     WalletService walletService = walletServiceProvider.getIfAvailable();
                     if (walletService != null && publicId != null) {
                         walletService.rebuy(publicId, table.id(), buyIn);
@@ -160,10 +162,8 @@ public class TableMembershipService {
             }
 
             GameState state = gameRead.getGame(table.gameId());
-            boolean handActive = (state.getStatus() == GameStatus.IN_PROGRESS && state.getPot() > 0)
-                    || state.getStatus() == GameStatus.SHOWDOWN;
 
-            if (handActive && !gameLifecycle.isBustedSeatOutsideHand(state, member.seatIndex())) {
+            if (state.isSeatInActiveHand(member.seatIndex())) {
                 List<TableMemberRecord> updated = new ArrayList<>();
                 for (TableMemberRecord current : members) {
                     if (current.name().equals(member.name()) && current.seatIndex() == member.seatIndex()) {
