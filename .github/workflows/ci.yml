@@ -37,7 +37,7 @@ jobs:
           cache: maven
 
       - name: Run backend tests
-        run: ./mvnw test
+        run: ./mvnw -B verify
 
   frontend-lint:
     name: frontend-lint
