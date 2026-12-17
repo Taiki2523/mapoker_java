@@ -147,7 +147,7 @@ public record GameResponse(
         List<PlayerResponse> playerResponses = new ArrayList<>();
         boolean showAll = g.getStatus() == GameStatus.SHOWDOWN
                 || (g.getStatus() == GameStatus.FINISHED && !g.isFoldWin());
-        boolean showAllIn = g.getStatus() == GameStatus.IN_PROGRESS && bettingClosedByAllIn(g);
+        boolean showAllIn = g.getStatus() == GameStatus.IN_PROGRESS && g.bettingClosedByAllIn();
 
         for (int i = 0; i < g.getPlayers().size(); i++) {
             Player p = g.getPlayers().get(i);
@@ -202,18 +202,5 @@ public record GameResponse(
                 canStartHand, viewerMembershipActive, canRebuy, lastAction, showdownDto,
                 g.getAnte(), g.isStraddleEnabled(), g.getStraddleIdx(), g.computeNextUtgIdx(),
                 g.getShowdownDeclarations().isEmpty() ? null : g.getShowdownDeclarations());
-    }
-
-    /**
-     * オールインにより、以降はベットが起き得ない状態かどうかを返します。
-     *
-     * <p>行動できるプレイヤーがいない、または行動できる 1 人が現在のベットに届いている場合に真です。
-     */
-    private static boolean bettingClosedByAllIn(GameState g) {
-        List<Player> actors = g.getPlayers().stream()
-                .filter(p -> !p.isFolded() && !p.isAllIn() && !p.isSittingOut())
-                .toList();
-        if (actors.isEmpty()) return true;
-        return actors.size() == 1 && actors.get(0).getContributed() >= g.getCurrentBet();
     }
 }

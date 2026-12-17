@@ -50,6 +50,47 @@ class GameStateTest {
     }
 
     @Test
+    void anteBlindsAndStraddleCanPutEveryPlayerAllInAtStart() {
+        GameState game = GameState.newGame(
+                List.of(new Player("utg", 22), new Player("sb", 7), new Player("bb", 12)),
+                2, 10, new Random(42), OddChipRule.LOW_INDEX, 2, true);
+
+        game.startHand(10, true);
+
+        assertThat(game.getStatus()).isEqualTo(GameStatus.SHOWDOWN);
+        assertThat(game.getStreet()).isEqualTo(Street.RIVER);
+        assertThat(game.getCommunity()).hasSize(5);
+        assertThat(game.getPot()).isEqualTo(41);
+        assertThat(game.getPlayers()).allMatch(Player::isAllIn);
+    }
+
+    @Test
+    void lonePlayerWhoHasMatchedCurrentBetRunsOutBoardAtStart() {
+        GameState game = GameState.newStandaloneGame(
+                List.of(new Player("sb", 5), new Player("bb", 100)),
+                0, 10, new Random(42), OddChipRule.LOW_INDEX);
+
+        game.startHand(10);
+
+        assertThat(game.getStatus()).isEqualTo(GameStatus.SHOWDOWN);
+        assertThat(game.getCommunity()).hasSize(5);
+        assertThat(game.getPlayers().get(1).isAllIn()).isFalse();
+    }
+
+    @Test
+    void lonePlayerWhoStillOwesChipsCanAct() {
+        GameState game = GameState.newStandaloneGame(
+                List.of(new Player("sb", 100), new Player("bb", 10)),
+                0, 10, new Random(42), OddChipRule.LOW_INDEX);
+
+        game.startHand(10);
+
+        assertThat(game.getStatus()).isEqualTo(GameStatus.IN_PROGRESS);
+        assertThat(game.getCurrentPlayer()).isZero();
+        assertThat(game.getCommunity()).isEmpty();
+    }
+
+    @Test
     void buttonAdvancesBetweenHands() {
         GameState g = newGame3P();
 

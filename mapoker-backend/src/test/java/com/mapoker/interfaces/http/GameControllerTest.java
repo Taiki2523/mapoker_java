@@ -7,6 +7,7 @@ import com.mapoker.application.game.GameLifecycleService;
 import com.mapoker.application.game.GameReadService;
 import com.mapoker.application.table.TableLifecycleService;
 import com.mapoker.application.table.TableMembershipService;
+import com.mapoker.application.table.TableMemberRecord;
 import com.mapoker.application.table.TableQueryService;
 import com.mapoker.application.auth.UserService;
 import com.mapoker.domain.game.GameState;
@@ -161,6 +162,18 @@ class GameControllerTest {
     // -----------------------------------------------------------------------
     // getGame — spectator モード
     // -----------------------------------------------------------------------
+
+    @Test
+    void standaloneGameWithOnlyOneActiveMemberCannotStartInHttpResponse() {
+        String id = "game-standalone";
+        when(gameService.getGame(id)).thenReturn(startedGame());
+        when(tableQueryService.seatedCountForHandStart(id)).thenCallRealMethod();
+        when(tableQueryService.getMembers(id)).thenReturn(List.of(
+                new TableMemberRecord("alice", 0, "now", false, null, null, null),
+                new TableMemberRecord("bob", 1, "now", true, null, null, null)));
+
+        assertThat(controller.getGame(id, null, "0", null).canStartHand()).isFalse();
+    }
 
     @Test
     void getGameSpectatorFlagOneHidesHoleCards() {

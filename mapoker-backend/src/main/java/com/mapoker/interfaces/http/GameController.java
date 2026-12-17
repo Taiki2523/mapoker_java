@@ -91,7 +91,7 @@ public class GameController {
     @GetMapping
     public List<GameResponse> listGames() {
         return gameRead.listGames().stream()
-                .map(g -> GameResponse.from(g, null, false))
+                .map(g -> GameResponse.from(g, null, false, tableQueryService.seatedCountForHandStart(g.getId())))
                 .toList();
     }
 
@@ -116,7 +116,7 @@ public class GameController {
             @AuthenticationPrincipal UserDetails principal) {
         boolean isSpectator = "1".equals(spectator) || "true".equalsIgnoreCase(spectator);
         Integer effectiveViewerIndex = resolveViewerIndex(id, viewerIndex, principal);
-        return GameResponse.from(gameRead.getGame(id), effectiveViewerIndex, isSpectator, seatedCount(id),
+        return GameResponse.from(gameRead.getGame(id), effectiveViewerIndex, isSpectator, tableQueryService.seatedCountForHandStart(id),
                 !isOfflineTable(id));
     }
 
@@ -133,7 +133,7 @@ public class GameController {
     public GameResponse startHand(@PathVariable String id, @Valid @RequestBody StartHandRequest req,
                                   @AuthenticationPrincipal UserDetails principal) {
         requireOnlineMember(id, principal);
-        return GameResponse.from(tableLifecycleService.startHand(id, req.bigBlind(), req.doStraddle()), null, false, seatedCount(id));
+        return GameResponse.from(tableLifecycleService.startHand(id, req.bigBlind(), req.doStraddle()), null, false, tableQueryService.seatedCountForHandStart(id));
     }
 
     @PostMapping("/{id}/straddle-intent")
@@ -171,7 +171,7 @@ public class GameController {
         GameState state = gameAction.applyAction(id, req.playerIndex(),
                 req.action().type(), req.action().amount());
         Integer effectiveViewerIndex = resolveViewerIndex(id, viewerIndex, principal);
-        return GameResponse.from(state, effectiveViewerIndex, false, seatedCount(id), !isOfflineTable(id));
+        return GameResponse.from(state, effectiveViewerIndex, false, tableQueryService.seatedCountForHandStart(id), !isOfflineTable(id));
     }
 
     /**
@@ -207,7 +207,7 @@ public class GameController {
             gameAction.resolveShowdown(id);
         }
         GameState state = gameRead.getGame(id);
-        return GameResponse.from(state, null, false, seatedCount(id));
+        return GameResponse.from(state, null, false, tableQueryService.seatedCountForHandStart(id));
     }
 
     /** オフラインショーダウン: プレイヤー個別の win/lose 宣言。全員宣言で自動解決。 */
@@ -218,7 +218,7 @@ public class GameController {
         requireOfflineTable(id);
         gameAction.declareOfflineResult(id, req.playerIndex(), req.win());
         GameState state = gameRead.getGame(id);
-        return GameResponse.from(state, null, false, seatedCount(id));
+        return GameResponse.from(state, null, false, tableQueryService.seatedCountForHandStart(id));
     }
 
     /**
@@ -233,20 +233,6 @@ public class GameController {
      * @param principal             認証済みユーザー詳細。未認証時は {@code null}
      * @return 有効な {@code viewerIndex}、または {@code null}（観戦モード相当）
      */
-    /** テーブルの着席中プレイヤー数（pendingLeave 除く）を返す。テーブルが存在しない場合は -1。 */
-    private int seatedCount(String id) {
-        if (GameLifecycleService.isStandaloneGame(id)) {
-            return -1;
-        }
-        try {
-            return (int) tableQueryService.getMembers(id).stream()
-                    .filter(m -> !m.pendingLeave())
-                    .count();
-        } catch (Exception e) {
-            return -1;
-        }
-    }
-
     /** オフライン卓かどうか。テーブルが解決できない場合は false。 */
     private boolean isOfflineTable(String id) {
         try {

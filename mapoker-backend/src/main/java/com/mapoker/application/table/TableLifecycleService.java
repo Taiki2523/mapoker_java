@@ -2,6 +2,7 @@ package com.mapoker.application.table;
 
 import com.mapoker.application.game.GameLifecycleService;
 import com.mapoker.application.game.GameReadService;
+import com.mapoker.domain.PokerConstants;
 import com.mapoker.domain.game.GameState;
 import com.mapoker.domain.game.GameStatus;
 import com.mapoker.domain.game.OddChipRule;
@@ -137,13 +138,11 @@ public class TableLifecycleService {
             if (current.getStatus() == GameStatus.IN_PROGRESS) {
                 return current;
             }
-            if (GameLifecycleService.isStandaloneGame(tableId)) {
+            int seatedCount = queryService.seatedCountForHandStart(tableId);
+            if (seatedCount < 0) {
                 return gameService.startHand(tableId, bigBlind, doStraddle);
             }
-            long activeRosterCount = queryService.getMembers(tableId).stream()
-                    .filter(m -> !m.pendingLeave())
-                    .count();
-            if (activeRosterCount < com.mapoker.domain.PokerConstants.MIN_PLAYERS) {
+            if (seatedCount < PokerConstants.MIN_PLAYERS) {
                 throw new IllegalStateException("not enough players at the table");
             }
             boolean isOffline = "offline".equals(queryService.getTable(tableId).gameType());

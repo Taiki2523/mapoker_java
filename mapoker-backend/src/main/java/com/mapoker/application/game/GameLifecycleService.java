@@ -25,13 +25,16 @@ public class GameLifecycleService {
 
     private final GameRepository gameRepository;
     private final GameReadService readService;
+    private final GameActionService gameAction;
     private final ObjectProvider<GameEventPublisher> eventPublisherProvider;
 
     public GameLifecycleService(GameRepository gameRepository,
                                 GameReadService readService,
-                                ObjectProvider<GameEventPublisher> eventPublisherProvider) {
+                                ObjectProvider<GameEventPublisher> eventPublisherProvider,
+                                GameActionService gameAction) {
         this.gameRepository = gameRepository;
         this.readService = readService;
+        this.gameAction = gameAction;
         this.eventPublisherProvider = eventPublisherProvider;
     }
 
@@ -84,6 +87,10 @@ public class GameLifecycleService {
     public GameState startHand(String id, int bigBlind, boolean doStraddle, boolean skipCardDeal) {
         GameState state = readService.getGame(id);
         state.startHand(bigBlind, doStraddle, skipCardDeal);
+        if (!skipCardDeal && state.getStatus() == GameStatus.SHOWDOWN) {
+            gameAction.completeShowdownAtStart(id, state);
+            return state;
+        }
         gameRepository.update(id, state);
         publishGame(id, state);
         if (!skipCardDeal) {

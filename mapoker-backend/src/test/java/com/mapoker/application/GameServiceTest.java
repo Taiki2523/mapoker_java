@@ -77,8 +77,8 @@ class GameServiceTest {
         var handHistoryService = new HandHistoryService(historyRepo, userTableHistoryService);
 
         gameRead = new GameReadService(gameRepo);
-        gameLifecycle = new GameLifecycleService(gameRepo, gameRead, publisherProvider);
         gameAction = new GameActionService(gameRepo, gameRead, handHistoryService, tableMembershipProvider, tableQueryProvider, publisherProvider);
+        gameLifecycle = new GameLifecycleService(gameRepo, gameRead, publisherProvider, gameAction);
     }
 
     // -----------------------------------------------------------------------

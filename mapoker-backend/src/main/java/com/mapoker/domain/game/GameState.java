@@ -252,7 +252,9 @@ public class GameState {
             buttonIndex = nextActive(buttonIndex);
         }
 
-        if (!skipCardDeal && !firstHand) {
+        if (skipCardDeal) {
+            deck = null;
+        } else if (!firstHand || deck == null) {
             deck = Deck.newDeck();
             Deck.shuffle(deck, null);
         }
@@ -311,6 +313,27 @@ public class GameState {
         }
 
         currentPlayer = firstToAct();
+        if (bettingClosedByAllIn()) {
+            runOutBoard();
+        }
+    }
+
+    /** 行動可能なプレイヤーがいないか、残る 1 人が現在のベット額を満たしている。 */
+    public boolean bettingClosedByAllIn() {
+        Player actor = null;
+        for (Player p : players) {
+            if (p.isFolded() || p.isAllIn() || p.isSittingOut()) continue;
+            if (actor != null) return false;
+            actor = p;
+        }
+        return actor == null || actor.getContributed() >= currentBet;
+    }
+
+    private void runOutBoard() {
+        while (street != Street.RIVER) {
+            advanceStreet();
+        }
+        status = GameStatus.SHOWDOWN;
     }
 
     /**
@@ -449,11 +472,7 @@ public class GameState {
 
         if (isBettingRoundComplete()) {
             if (activeCount() <= 1) {
-                // all players are all-in, run out the board
-                while (street != Street.RIVER) {
-                    advanceStreet();
-                }
-                status = GameStatus.SHOWDOWN;
+                runOutBoard();
                 return applied;
             }
             if (street == Street.RIVER) {

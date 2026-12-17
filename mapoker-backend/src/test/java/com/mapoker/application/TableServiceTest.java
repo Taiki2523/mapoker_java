@@ -14,6 +14,7 @@ import com.mapoker.application.table.TableMembershipService;
 import com.mapoker.application.table.TableQueryService;
 import com.mapoker.application.table.TableStore;
 import com.mapoker.application.wallet.WalletService;
+import com.mapoker.domain.game.GameStatus;
 import com.mapoker.domain.game.OddChipRule;
 import com.mapoker.infrastructure.config.GameProperties;
 import com.mapoker.infrastructure.config.WalletProperties;
@@ -76,6 +77,7 @@ class TableServiceTest {
 
     private TableStore store;
     private TableQueryService queryService;
+    private GameLifecycleService gameLifecycle;
     private TableMembershipService membershipService;
     private TableLifecycleService lifecycleService;
 
@@ -103,8 +105,8 @@ class TableServiceTest {
         var userTableHistoryService = new UserTableHistoryService(userTableHistoryRepo);
         var handHistoryService = new HandHistoryService(historyRepo, userTableHistoryService);
         var gameRead = new GameReadService(gameRepo);
-        var gameLifecycle = new GameLifecycleService(gameRepo, gameRead, publisherProvider);
         var gameAction = new GameActionService(gameRepo, gameRead, handHistoryService, membershipProvider, queryProvider, publisherProvider);
+        gameLifecycle = new GameLifecycleService(gameRepo, gameRead, publisherProvider, gameAction);
 
         store = new TableStore();
         var eventPublisher = new TableEventPublisher(publisherProvider, gameRead);
@@ -117,6 +119,38 @@ class TableServiceTest {
     // -----------------------------------------------------------------------
     // createRingTable — 正常系
     // -----------------------------------------------------------------------
+
+    @Test
+    void standaloneGameRequiresTwoActiveMembersOnceItHasARoster() {
+        var players = List.of(new GameLifecycleService.PlayerInput("alice", 100),
+                new GameLifecycleService.PlayerInput("bob", 100));
+        String id = gameLifecycle.createGame(players, 0, 10, 42L, OddChipRule.LOW_INDEX).getId();
+        var members = store.getOrInitMembers(id);
+        members.add(new TableMemberRecord("alice", 0, "now", false, null, null, null));
+        members.add(new TableMemberRecord("bob", 1, "now", true, null, null, null));
+
+        assertThatThrownBy(() -> lifecycleService.startHand(id, 10))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("not enough players at the table");
+
+        members.set(1, new TableMemberRecord("bob", 1, "now", false, null, null, null));
+        assertThat(lifecycleService.startHand(id, 10).getStatus()).isEqualTo(GameStatus.IN_PROGRESS);
+    }
+
+    @Test
+    void normalTableResolvesWhenBothBlindsAreAllInAtStart() {
+        var table = lifecycleService.createRingTable(defaultInput()).table();
+        membershipService.join(table.id(), "alice", 1000);
+        membershipService.join(table.id(), "bob", 1000);
+        gameLifecycle.setSeatStack(table.id(), 0, 5);
+        gameLifecycle.setSeatStack(table.id(), 1, 5);
+
+        var state = lifecycleService.startHand(table.id(), 10);
+
+        assertThat(state.getStatus()).isEqualTo(GameStatus.FINISHED);
+        assertThat(state.getCommunity()).hasSize(5);
+        assertThat(state.getLastShowdown()).isNotNull();
+    }
 
     @Test
     void createTableReturnsTableWithCorrectProperties() {
