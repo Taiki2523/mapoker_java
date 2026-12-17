@@ -588,6 +588,21 @@ public class GameState {
         return countPlayersWithChips() >= PokerConstants.MIN_PLAYERS;
     }
 
+    /**
+     * 席が進行中のハンド（ショーダウン待ちを含む）に参加しているかを返す。
+     * スタックが 0、フォールド済み、そのハンド全体の拠出額が 0 の席は参加していないとみなす。
+     */
+    public boolean isSeatInActiveHand(int seatIndex) {
+        boolean handActive = (status == GameStatus.IN_PROGRESS && pot > 0) || status == GameStatus.SHOWDOWN;
+        if (!handActive) {
+            return false;
+        }
+        Player player = players.get(seatIndex);
+        boolean bustedOutsideHand = player.getStack() == 0 && player.isFolded()
+                && player.getContributed() == 0 && player.getTotalContrib() == 0;
+        return !bustedOutsideHand;
+    }
+
     // ---- private helpers ----
 
     private void advanceStreet() {
