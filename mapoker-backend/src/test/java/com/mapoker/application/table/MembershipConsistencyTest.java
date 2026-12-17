@@ -27,6 +27,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -199,6 +201,58 @@ class MembershipConsistencyTest {
 
         assertThat(stackOf(leavingSeat)).isZero();
         assertThat(gameRead.getGame(gameId).canStartHand()).isTrue();
+    }
+
+    // --- ゲストの退席（ウォレットなしのキャッシュアウト） ----------------------
+    // PostgreSQL のウォレットは publicId を UUID として扱い、ゲスト名を渡すと失敗する。
+    // その失敗を模して、ゲスト名での cashOut を例外にする。
+
+    private void rejectGuestCashOut(String guestName) {
+        doThrow(new IllegalArgumentException("invalid UUID"))
+                .when(wallet)
+                .cashOut(eq(guestName), anyString(), anyInt());
+    }
+
+    @Test
+    void guestImmediateLeaveClearsStackWithoutWalletCashOut() {
+        rejectGuestCashOut("bob");
+        int seat = service.join(tableId, "bob", 500).assignedSeatIndex();
+
+        assertThat(service.leave(tableId, "bob", seat)).isEmpty();
+
+        assertThat(stackOf(seat)).isZero();
+        verify(wallet, never()).cashOut(anyString(), anyString(), anyInt());
+    }
+
+    @Test
+    void guestDeferredLeaveClearsStackWithoutWalletCashOut() {
+        rejectGuestCashOut("bob");
+        service.join(tableId, "alice", 500, "alice#0001", null, "pid-1");
+        int leavingSeat = service.join(tableId, "bob", 500).assignedSeatIndex();
+        String gameId = store.tables.get(tableId).gameId();
+        gameLifecycle.startHand(gameId, 10);
+        assertThat(service.leave(tableId, "bob", leavingSeat))
+                .anyMatch(member -> member.seatIndex() == leavingSeat && member.pendingLeave());
+
+        var game = gameRead.getGame(gameId);
+        game.applyAction(game.getCurrentPlayer(), Action.of(ActionType.FOLD, 0));
+        assertThat(game.getStatus()).isEqualTo(GameStatus.FINISHED);
+        gameRepo.update(gameId, game);
+        service.processPendingLeaves(tableId);
+
+        assertThat(store.getOrInitMembers(tableId)).noneMatch(member -> member.seatIndex() == leavingSeat);
+        assertThat(stackOf(leavingSeat)).isZero();
+        verify(wallet, never()).cashOut(eq("bob"), anyString(), anyInt());
+    }
+
+    @Test
+    void authenticatedImmediateLeaveCashesOutByPublicId() {
+        int seat = service.join(tableId, "alice", 500, "alice#0001", null, "pid-1").assignedSeatIndex();
+
+        assertThat(service.leave(tableId, "alice", null, "pid-1")).isEmpty();
+
+        assertThat(stackOf(seat)).isZero();
+        verify(wallet).cashOut("pid-1", store.tables.get(tableId).gameId(), 500);
     }
 
     @Test

@@ -16,8 +16,8 @@
 
 | ファイル | 役割 | git 管理 |
 |---|---|---|
-| `application.properties` | 共通設定（CORS デフォルト、game / wallet プロパティなど） | ✅ コミット可 |
-| `application-local.properties` | ローカル開発用（認証無効化、インメモリ DB など） | ✅ コミット可 |
+| `application.properties` | 共通設定（CORS デフォルト、game / wallet プロパティなど）。末尾の `local & !postgresql` 文書で、`local` 単独のときだけ DataSource と Flyway の自動設定を外す | ✅ コミット可 |
+| `application-local.properties` | ローカル開発用（アバター保存先など） | ✅ コミット可 |
 | `application-postgresql.properties` | PostgreSQL 接続設定 | ✅ コミット可 |
 | `application-secret.properties` | 秘密情報（作成しないこと） | ❌ `.gitignore` |
 | `.env.local` | ローカル環境変数（作成しないこと） | ❌ `.gitignore` |
@@ -30,7 +30,7 @@
 SPRING_PROFILES_ACTIVE=local ./mvnw spring-boot:run
 ```
 
-PostgreSQL を使うローカル環境:
+PostgreSQL を使うローカル環境（認証は `local` と同じく無効。リポジトリ、ウォレット、Flyway は PostgreSQL を使う）:
 
 ```bash
 SPRING_DATASOURCE_URL=jdbc:postgresql://db:5432/mapoker \

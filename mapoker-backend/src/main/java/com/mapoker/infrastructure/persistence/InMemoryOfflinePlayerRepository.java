@@ -11,7 +11,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Repository
-@Profile("local")
+@Profile("local & !postgresql")
 public class InMemoryOfflinePlayerRepository implements OfflinePlayerRepository {
 
     private record MutableData(int buyIn, Integer cashOut, Instant cashoutAt) {}
