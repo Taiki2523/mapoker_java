@@ -20,7 +20,7 @@ import java.util.Optional;
  * 場合は保存済みの状態がそのまま残る（PostgreSQL 実装のトランザクションと同じ見え方）。
  */
 @Repository
-@Profile("local")
+@Profile("local & !postgresql")
 public class InMemoryGameRepository implements GameRepository {
 
     private final Map<String, GameState> games = new LinkedHashMap<>();

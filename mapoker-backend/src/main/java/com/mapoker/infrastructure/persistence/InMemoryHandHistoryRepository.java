@@ -16,7 +16,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * Spring の {@code @Repository} としてローカル実行向けにハンド履歴をメモリ保持する実装です。
  */
 @Repository
-@Profile("local")
+@Profile("local & !postgresql")
 public class InMemoryHandHistoryRepository implements HandHistoryRepository {
 
     private final Map<String, List<HandHistoryEntry>> store = new ConcurrentHashMap<>();

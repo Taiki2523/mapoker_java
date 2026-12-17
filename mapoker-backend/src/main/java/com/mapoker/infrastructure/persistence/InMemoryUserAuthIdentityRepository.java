@@ -15,7 +15,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * ローカル開発向けのインメモリ {@link UserAuthIdentityRepository} 実装です。
  */
 @Repository
-@Profile("local")
+@Profile("local & !postgresql")
 public class InMemoryUserAuthIdentityRepository implements UserAuthIdentityRepository {
 
     private final Map<String, UserAuthIdentity> store = new ConcurrentHashMap<>();

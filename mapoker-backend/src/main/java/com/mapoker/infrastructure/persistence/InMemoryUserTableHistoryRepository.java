@@ -17,7 +17,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * Spring の {@code @Repository} としてローカル実行向けに参加履歴をメモリ保持する実装です。
  */
 @Repository
-@Profile("local")
+@Profile("local & !postgresql")
 public class InMemoryUserTableHistoryRepository implements UserTableHistoryRepository {
 
     private final Map<String, List<UserTableHistoryEntry>> store = new ConcurrentHashMap<>();
