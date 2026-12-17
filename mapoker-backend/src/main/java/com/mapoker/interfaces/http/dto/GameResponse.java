@@ -203,7 +203,7 @@ public record GameResponse(
         if (viewerIndex != null && viewerIndex >= 0 && viewerIndex < g.getPlayers().size()) {
             Player vp = g.getPlayers().get(viewerIndex);
             viewerMembershipActive = true;
-            canRebuy = (vp.getStack() == 0);
+            canRebuy = vp.getStack() == 0 && !g.isSeatInActiveHand(viewerIndex);
         }
 
         ShowdownDto showdownDto = null;
