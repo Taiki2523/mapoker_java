@@ -380,7 +380,8 @@ class GameStateTest {
     void resolveShowdownThrowsWhenCommunityIncomplete() {
         GameState g = newGame2P();
         g.startHand(10, false, true);
-        while (g.getStatus() == GameStatus.IN_PROGRESS) {
+        int safety = 50;
+        while (g.getStatus() == GameStatus.IN_PROGRESS && safety-- > 0) {
             int pi = g.getCurrentPlayer();
             Player p = g.getPlayers().get(pi);
             g.applyAction(pi, p.getContributed() < g.getCurrentBet()

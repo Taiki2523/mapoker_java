@@ -13,6 +13,8 @@ import java.time.Instant;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 
 /**
  * {@link HandHistoryService} の単体テスト。Spring を起動せず InMemory リポジトリを使う。
@@ -27,7 +29,7 @@ class HandHistoryServiceTest {
 
     @BeforeEach
     void setUp() {
-        handRepo = new InMemoryHandHistoryRepository();
+        handRepo = spy(new InMemoryHandHistoryRepository());
         userTableHistory = new UserTableHistoryService(new InMemoryUserTableHistoryRepository());
         service = new HandHistoryService(handRepo, userTableHistory);
     }
@@ -62,8 +64,11 @@ class HandHistoryServiceTest {
         userTableHistory.recordLeave("alice", "t1", 0);
         userTableHistory.recordJoin("alice", table("t1"), 2);
         service.record(entry("t1", 1));
+        assertThat(userTableHistory.listRecent("alice")).hasSize(2);
 
         assertThat(service.listRecentForUser("alice")).extracting(HandHistoryEntry::handId).containsExactly("h1");
+        // リポジトリ側でも重複は除かれるため、サービスが重複を除いて渡していることを直接確かめる
+        verify(handRepo).findRecentByTableIds(List.of("t1"), 20);
     }
 
     @Test
@@ -75,6 +80,9 @@ class HandHistoryServiceTest {
                 .containsExactly("h5", "h4");
         assertThat(service.listRecentForUser("alice", 0)).extracting(HandHistoryEntry::handId)
                 .containsExactly("h5");
+        // リポジトリ側でも下限 1 に丸めるため、サービスが 1 を渡していることを直接確かめる
+        verify(handRepo).findRecentByTableIds(List.of("t1"), 2);
+        verify(handRepo).findRecentByTableIds(List.of("t1"), 1);
     }
 
     @Test
