@@ -42,12 +42,12 @@ description: 複数の Issue や修正をサブエージェントで並行して
 
 1. `git status --short` と `git diff --stat` で差分の概要を確認する（差分全体は読まない）。
 2. `AGENTS.md` の件名規則でコミットする。
-3. `origin/develop` をマージし、マージコミットの件名を `chore: origin/develop を取り込む` に直す（`harness/git-policy.py` の要求）。
+3. `git fetch origin` の後に `origin/develop` をマージし、マージコミットの件名を `chore: origin/develop を取り込む` に直す（`harness/git-policy.py` の要求）。
 4. `./harness/verify.sh` を実行する。
-5. 別セッションでレビューする: `codex exec review --base origin/develop -c 'sandbox_mode="read-only"'`。指摘は担当のサブエージェントに返し、修正を受けたら 1 に戻る（コミットと `./harness/verify.sh` は毎回行う）。再レビューの条件は `CLAUDE.md` に従う（P0・P1 があった場合だけ）。
+5. 別セッションでレビューする: `codex exec review --base origin/develop -c 'sandbox_mode="read-only"'`。指摘は担当のサブエージェントに返し、修正を受けたら 1 に戻る（コミットと `./harness/verify.sh` は毎回行う）。再レビューの条件は `CLAUDE.md` に従う（P0・P1 があった場合だけ）。ただし Spec Kit の Feature では、永続仕様の反映とアーカイブを含む最終差分のレビューを必ず行う（`AGENTS.md` の「仕様のライフサイクル」）。
 6. remote とブランチを明示して push し、`--base develop` で PR を作る（既定ブランチは main）。本文には Closes / Refs、永続仕様、検証、Codex レビューの要約を書き、Issue にマイルストーンがあれば同じものを付ける。既存の PR がある場合は、新しく作らずコメントする。リリース PR（develop → main）はこのスキルの対象外とする。
 
 ## 6. マージの順序と後片付け
 
-- 複数の PR のマージを利用者に依頼する前に、`git merge-tree --write-tree --name-only` で組ごとの競合を確かめ、順序を提案する。マージ後、残りのブランチの競合を解消する。
+- 複数の PR のマージを利用者に依頼する前に、`git merge-tree --write-tree --name-only` で組ごとの競合を確かめ、順序を提案する。マージ後、`git fetch origin` で `origin/develop` を更新してから、残りのブランチの競合を解消する。
 - マージ後、develop の CI の成功を確認し、そのタスクの worktree とブランチを削除する。メモリや進捗の記録を更新する。
