@@ -51,6 +51,7 @@ export function applyHold(displayed: GameState, next: GameState): GameState {
   return {
     ...next,
     status: 'showdown',
+    result_held: true,
     last_showdown: undefined,
     pot_total: displayed.pot_total,
     players: next.players.map((p, i) => ({

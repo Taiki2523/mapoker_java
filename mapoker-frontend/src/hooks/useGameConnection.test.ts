@@ -1,68 +1,117 @@
-import { expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fetchGame } from '../api'
-import { createLastActionObserver } from '../lastAction'
-import type { GameState, LastAction } from '../types'
-import { createStompClient, subscribeGame } from '../ws'
+import type { GameState } from '../types'
+import { subscribeHoleCards } from '../ws'
+import type { HoleCardsPayload } from '../ws'
 import { useGameConnection } from './useGameConnection'
 
 vi.mock('react', () => ({
+  useState: (initial: unknown) => [typeof initial === 'function' ? initial() : initial, vi.fn()],
+  useRef: (current: unknown) => ({ current }),
   useEffect: (effect: () => void) => effect(),
-  useRef: (value: unknown) => ({ current: value }),
-  useState: (value: unknown) => [value, vi.fn()],
 }))
+
 vi.mock('../api', () => ({
-  fetchGame: vi.fn(() => new Promise(() => {})),
-  fetchMembers: vi.fn(() => new Promise(() => {})),
+  fetchGame: vi.fn(),
+  fetchMembers: vi.fn().mockResolvedValue({ members: [] }),
 }))
+
 vi.mock('../ws', () => ({
-  createStompClient: vi.fn(),
+  createStompClient: () => ({
+    onConnect: () => {},
+    activate() { this.onConnect() },
+    deactivate: vi.fn(),
+  }),
   subscribeGame: vi.fn(),
   subscribeHoleCards: vi.fn(),
   subscribeMembers: vi.fn(),
 }))
 
-it('keeps the HTTP action baseline on the first WebSocket connection and resets it on reconnect', async () => {
-  const gameId = 'table'
-  const observer = createLastActionObserver(gameId)
-  const action = (seq: number): LastAction => ({ seq, player_index: 1, type: 'call', amount: 20 })
-  const client = { onConnect: () => {}, activate: vi.fn() }
-  vi.mocked(createStompClient).mockReturnValue(client as unknown as ReturnType<typeof createStompClient>)
-  const acceptGame = vi.fn((game: GameState) => {
-    return observer.accept(game.id, game.last_action ?? null, game.status)?.display ?? false
-  })
+function deferredGame() {
+  let resolve!: (game: GameState) => void
+  const promise = new Promise<GameState>((complete) => { resolve = complete })
+  return { promise, resolve }
+}
 
-  const { refreshGame } = useGameConnection(gameId, {
+function connect(gameId: string, initialGame: GameState | null = null) {
+  let game = initialGame
+  const acceptGame = vi.fn((next: GameState) => {
+    if (next.id !== gameId) return false
+    game = next
+    return true
+  })
+  // React のフックをモックし、接続と通知を DOM なしで検証する。
+  // eslint-disable-next-line react-hooks/rules-of-hooks
+  const connection = useGameConnection(gameId, {
     mySeat: 0,
     mySeatIndex: 0,
     setMySeatIndex: vi.fn(),
     isSpectator: false,
-    setGame: vi.fn(),
+    setGame: (update) => { game = typeof update === 'function' ? update(game) : update },
     acceptGame,
-    resetActionObservation: observer.resetOnConnect,
+    resetActionObservation: vi.fn(),
     setShowdown: vi.fn(),
     setRoster: vi.fn(),
     cardRevealEndsAtRef: { current: 0 },
     streetRevealedAtRef: { current: 0 },
   })
+  return { ...connection, acceptGame, getGame: () => game }
+}
 
-  vi.mocked(fetchGame).mockResolvedValueOnce({
-    id: gameId, last_action: action(12), status: 'in_progress',
-  } as GameState)
-  await refreshGame()
-  const publish = (seq: number) => {
-    vi.mocked(subscribeGame).mock.lastCall?.[2]({
-      game: { id: gameId, last_action: action(seq), status: 'in_progress' },
-      streetRevealedAt: null,
+describe('useGameConnection', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(fetchGame).mockReset().mockResolvedValue({ id: 'B' } as GameState)
+  })
+
+  it('別卓の取得を後から始めても表示中の卓の取得結果を受理する', async () => {
+    const connection = connect('B')
+    const pending = deferredGame()
+    const tableB = { id: 'B', street: 'flop' } as GameState
+    vi.mocked(fetchGame).mockReturnValueOnce(pending.promise)
+    const refreshB = connection.refreshGame()
+    vi.mocked(fetchGame).mockResolvedValueOnce({ id: 'A' } as GameState)
+    await connection.refreshGame('A')
+
+    pending.resolve(tableB)
+    await refreshB
+
+    expect(connection.getGame()).toBe(tableB)
+  })
+
+  it('本人宛通知後に古い取得結果を捨て、取り直した結果を受理する', async () => {
+    const connection = connect('B', {
+      id: 'B',
+      players: [{ hole: ['??', '??'], current_hand: null }],
+    } as GameState)
+    const stale = deferredGame()
+    const retry = deferredGame()
+    vi.mocked(fetchGame).mockReturnValueOnce(stale.promise).mockReturnValueOnce(retry.promise)
+    const refresh = connection.refreshGame()
+    const onHoleCards = vi.mocked(subscribeHoleCards).mock.calls[0][1]
+    const payload: HoleCardsPayload = {
+      tableId: 'B',
+      seatIndex: 0,
+      hole: ['As', 'Ah'],
+      current_hand: { kind: 'pocket_pair', ranks: ['A', 'A'] },
+    }
+    onHoleCards(payload)
+    const staleGame = {
+      id: 'B',
+      players: [{ hole: ['??', '??'], current_hand: null }],
+    } as GameState
+    stale.resolve(staleGame)
+
+    await vi.waitFor(() => expect(fetchGame).toHaveBeenCalledTimes(3))
+    expect(connection.getGame()?.players[0]).toMatchObject({
+      hole: payload.hole,
+      current_hand: payload.current_hand,
     })
-  }
+    expect(connection.acceptGame).not.toHaveBeenCalledWith(staleGame)
 
-  client.onConnect()
-  publish(13)
-  expect(acceptGame).toHaveLastReturnedWith(true)
-
-  client.onConnect()
-  publish(14)
-  expect(acceptGame).toHaveLastReturnedWith(false)
-  publish(15)
-  expect(acceptGame).toHaveLastReturnedWith(true)
+    const freshGame = { ...staleGame, players: connection.getGame()!.players }
+    retry.resolve(freshGame)
+    await refresh
+    expect(connection.getGame()).toBe(freshGame)
+  })
 })
