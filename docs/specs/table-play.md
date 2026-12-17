@@ -47,7 +47,7 @@
 
 ## 運用と検証
 
-`mapoker-frontend` の `npm test` で通知判定、設定の保存・復元、音声再生処理を検証する。`latestFetch.test.ts` で、古い取得結果を使わないことを検証する。`GameStateLegalActionsTest` で合法手と実際の判定の一致を境界値で、`betting.test.ts` で画面の額の範囲とプリセットを検証する。ブラウザでは、着席して通知を有効にし、手番移行、自分の手番が続くストリート移行、再取得、再読み込み、音量変更を確認する。
+`mapoker-frontend` の `npm test` で通知判定、設定の保存・復元、音声再生処理を検証する。`latestFetch.test.ts` で、古い取得結果を使わないことを検証する。`GameStateLegalActionsTest` で合法手と実際の判定の一致を境界値で、`betting.test.ts` で画面の額の範囲とプリセットを検証する。`GameAutoShowdownTest` で、オンライン卓のショーダウン自動解決と、オフライン卓が `showdown` で止まり、全員の勝敗宣言で `finished` になって配当が入ることを検証する。ブラウザでは、着席して通知を有効にし、手番移行、自分の手番が続くストリート移行、再取得、再読み込み、音量変更を確認する。
 
 ## 由来
 

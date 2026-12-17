@@ -2,6 +2,7 @@ package com.mapoker.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -241,6 +242,44 @@ class GameAutoShowdownTest {
         assertThat(after.getStatus()).isEqualTo(GameStatus.SHOWDOWN);
         assertThat(after.getLastShowdown()).isNull();
         assertThat(repo.findActionsByGameId(id)).noneMatch(r -> r.actionType() == ActionType.PAYOUT);
+    }
+
+    /** #174: オフライン卓は showdown で止まり、全員の勝敗宣言がそろった時点で finished になり配当が入る。 */
+    @Test
+    void offlineShowdownIsFinishedByManualDeclarationsWithPayouts() {
+        TableQueryService q = mock(TableQueryService.class);
+        build(new InMemoryGameRepository(), q);
+        String id = newHand();
+        when(q.getTable(id)).thenReturn(table(id, "offline"));
+        playUntilLastAction(id);
+        action.applyAction(id, 1, ActionType.CHECK, 0);
+
+        GameState stopped = read.getGame(id);
+        assertThat(stopped.getStatus()).isEqualTo(GameStatus.SHOWDOWN);
+        assertThat(stopped.getPot()).isEqualTo(20);
+        assertThat(stopped.getPlayers()).extracting(p -> p.getStack()).containsExactly(990, 990);
+
+        // 1 人目の宣言だけでは確定しない
+        assertThat(action.declareOfflineResult(id, 0, true)).isFalse();
+        GameState pending = read.getGame(id);
+        assertThat(pending.getStatus()).isEqualTo(GameStatus.SHOWDOWN);
+        assertThat(pending.getLastShowdown()).isNull();
+        assertThat(pending.getPlayers()).extracting(p -> p.getStack()).containsExactly(990, 990);
+        assertThat(repo.findActionsByGameId(id)).noneMatch(r -> r.actionType() == ActionType.PAYOUT);
+
+        // 全員の宣言がそろうと確定する
+        assertThat(action.declareOfflineResult(id, 1, false)).isTrue();
+        GameState finished = read.getGame(id);
+        assertThat(finished.getStatus()).isEqualTo(GameStatus.FINISHED);
+        assertThat(finished.getPot()).isZero();
+        assertThat(finished.getPlayers()).extracting(p -> p.getStack()).containsExactly(1010, 990);
+        assertThat(finished.getLastShowdown()).isNotNull();
+        assertThat(finished.getLastShowdown().winnerIndexes()).containsExactly(0);
+        assertThat(repo.findActionsByGameId(id))
+                .filteredOn(r -> r.actionType() == ActionType.PAYOUT)
+                .extracting(ActionRecord::playerIndex, ActionRecord::amount)
+                .containsExactly(tuple(0, 20));
+        assertThat(publishedStatuses.get(publishedStatuses.size() - 1)).isEqualTo(GameStatus.FINISHED);
     }
 
     @Test
