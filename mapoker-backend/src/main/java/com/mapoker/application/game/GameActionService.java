@@ -72,39 +72,43 @@ public class GameActionService {
                 state.setLastAction(new LastAction(record.seq(), playerIndex, applied.type(), applied.amount()));
             }
             if (state.getStatus() == GameStatus.SHOWDOWN && !offline) {
-                completeOnlineShowdown(id, state, streetRevealedAt, record.seq() + 1, List.of(record));
-            } else {
-                gameRepository.update(id, state, record);
-                afterActionOrRunout(id, state, streetRevealedAt);
+                return completeOnlineShowdown(id, state, streetRevealedAt, record.seq() + 1, List.of(record));
             }
-            return state;
+            gameRepository.update(id, state, record);
+            return afterActionOrRunout(id, state, streetRevealedAt);
         }
     }
 
-    void completeShowdownAtStart(String id, GameState state) {
+    GameState completeShowdownAtStart(String id, GameState state) {
         int nextSeq = gameRepository.findActionsByGameId(id).size() + 1;
-        completeOnlineShowdown(id, state, Instant.now(), nextSeq, List.of());
+        return completeOnlineShowdown(id, state, Instant.now(), nextSeq, List.of());
     }
 
-    private void completeOnlineShowdown(String id, GameState state, Instant streetRevealedAt,
+    private GameState completeOnlineShowdown(String id, GameState state, Instant streetRevealedAt,
                                         int nextSeq, List<ActionRecord> precedingActions) {
         ShowdownResult result = state.resolveShowdown();
         state.applyPayouts(result.payouts());
         List<ActionRecord> records = new ArrayList<>(precedingActions);
         records.addAll(showdownRecords(nextSeq, result));
         gameRepository.update(id, state, records);
-        afterActionOrRunout(id, state, streetRevealedAt);
+        return afterActionOrRunout(id, state, streetRevealedAt);
     }
 
-    private void afterActionOrRunout(String id, GameState state, Instant streetRevealedAt) {
+    /**
+     * 配信・履歴・離席予定者の処理を行い、呼び出し元へ返す状態を返す。
+     * 離席予定者の精算は保存済みの状態を別に読み直して更新するため、ハンド終了時は読み直した状態を返す。
+     */
+    private GameState afterActionOrRunout(String id, GameState state, Instant streetRevealedAt) {
         publishGame(id, state, streetRevealedAt);
         recordHandHistoryIfFinished(id, state);
         if (state.getStatus() == GameStatus.FINISHED) {
             TableMembershipService membership = tableMembershipProvider.getIfAvailable();
             if (membership != null) {
                 membership.processPendingLeaves(id);
+                return readService.getGame(id);
             }
         }
+        return state;
     }
 
     /** オフライン卓かどうか。テーブル情報がない（ゲーム単体）場合は false。 */

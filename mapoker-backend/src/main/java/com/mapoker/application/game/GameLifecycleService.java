@@ -93,8 +93,7 @@ public class GameLifecycleService {
             GameState state = readService.getGame(id);
             state.startHand(bigBlind, doStraddle, skipCardDeal);
             if (!skipCardDeal && state.getStatus() == GameStatus.SHOWDOWN) {
-                gameAction.completeShowdownAtStart(id, state);
-                return state;
+                return gameAction.completeShowdownAtStart(id, state);
             }
             gameRepository.update(id, state);
             publishGame(id, state);
