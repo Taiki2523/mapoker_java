@@ -21,6 +21,7 @@ type Callbacks = {
 
 export function useGameConnection(gameId: string, cb: Callbacks) {
   const [autoRefresh, setAutoRefresh] = useState(true)
+  const connectedGameIdRef = useRef<string | null>(null)
   const stompClientRef = useRef<ReturnType<typeof createStompClient> | null>(null)
   const [latestGames] = useState(() => new Map<string, ReturnType<typeof createLatestFetch>>())
 
@@ -64,6 +65,7 @@ export function useGameConnection(gameId: string, cb: Callbacks) {
   }
 
   useEffect(() => {
+    if (connectedGameIdRef.current !== gameId) connectedGameIdRef.current = null
     if (!autoRefresh || !gameId) return
     const latestGame = latestGameFor(gameId)
     const client = createStompClient()
@@ -72,7 +74,8 @@ export function useGameConnection(gameId: string, cb: Callbacks) {
     let active = true
     client.onConnect = () => {
       if (!active) return
-      cb.resetActionObservation(gameId)
+      if (connectedGameIdRef.current === gameId) cb.resetActionObservation(gameId)
+      connectedGameIdRef.current = gameId
       subscribeGame(client, gameId, (payload) => {
         if (!active) return
         latestGame.pushed()

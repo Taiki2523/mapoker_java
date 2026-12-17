@@ -38,6 +38,9 @@ export function createLastActionObserver(initialGameId: string) {
     accept(id: string, action: LastAction | null, status: string) {
       if (id !== gameId) return null
       const observation = observeLastAction(seq, action)
+      if (action !== null && seq != null && action.seq < seq) {
+        return { ...observation, cancelPending: false }
+      }
       const cancelPending = previousStatus === 'finished' && status !== 'finished' && action === null
       seq = observation.seq
       previousStatus = status
