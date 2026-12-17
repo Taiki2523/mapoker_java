@@ -67,16 +67,30 @@ public class GameActionService {
             state.setLastAction(new LastAction(record.seq(), playerIndex, applied.type(), applied.amount()));
         }
         if (state.getStatus() == GameStatus.SHOWDOWN && !offline) {
-            // オンライン卓は最後のアクションと同じ処理で解決し、状態・スタック・アクション記録を一度に確定する
-            ShowdownResult result = state.resolveShowdown();
-            state.applyPayouts(result.payouts());
-            List<ActionRecord> records = new ArrayList<>();
-            records.add(record);
-            records.addAll(showdownRecords(record.seq() + 1, result));
-            gameRepository.update(id, state, records);
+            completeOnlineShowdown(id, state, streetRevealedAt, record.seq() + 1, List.of(record));
         } else {
             gameRepository.update(id, state, record);
+            afterActionOrRunout(id, state, streetRevealedAt);
         }
+        return state;
+    }
+
+    void completeShowdownAtStart(String id, GameState state) {
+        int nextSeq = gameRepository.findActionsByGameId(id).size() + 1;
+        completeOnlineShowdown(id, state, Instant.now(), nextSeq, List.of());
+    }
+
+    private void completeOnlineShowdown(String id, GameState state, Instant streetRevealedAt,
+                                        int nextSeq, List<ActionRecord> precedingActions) {
+        ShowdownResult result = state.resolveShowdown();
+        state.applyPayouts(result.payouts());
+        List<ActionRecord> records = new ArrayList<>(precedingActions);
+        records.addAll(showdownRecords(nextSeq, result));
+        gameRepository.update(id, state, records);
+        afterActionOrRunout(id, state, streetRevealedAt);
+    }
+
+    private void afterActionOrRunout(String id, GameState state, Instant streetRevealedAt) {
         publishGame(id, state, streetRevealedAt);
         recordHandHistoryIfFinished(id, state);
         if (state.getStatus() == GameStatus.FINISHED) {
@@ -85,7 +99,6 @@ public class GameActionService {
                 membership.processPendingLeaves(id);
             }
         }
-        return state;
     }
 
     /** オフライン卓かどうか。テーブル情報がない（ゲーム単体）場合は false。 */

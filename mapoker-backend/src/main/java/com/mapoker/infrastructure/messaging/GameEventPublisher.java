@@ -36,15 +36,8 @@ public class GameEventPublisher {
     }
 
     public void publishGameState(String tableId, GameState state, Instant streetRevealedAt) {
-        int seatedCount = -1;
-        try {
-            TableQueryService qs = tableQueryServiceProvider.getIfAvailable();
-            if (qs != null) {
-                seatedCount = (int) qs.getMembers(tableId).stream()
-                        .filter(m -> !m.pendingLeave())
-                        .count();
-            }
-        } catch (Exception ignored) {}
+        TableQueryService qs = tableQueryServiceProvider.getIfAvailable();
+        int seatedCount = qs == null ? 0 : qs.seatedCountForHandStart(tableId);
         GameResponse response = GameResponse.from(state, null, false, seatedCount);
         messaging.convertAndSend(
                 "/topic/tables/" + tableId + "/game",

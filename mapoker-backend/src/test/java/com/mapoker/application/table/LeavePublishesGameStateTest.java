@@ -10,6 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.mapoker.application.game.GameActionService;
 import com.mapoker.application.game.GameLifecycleService;
 import com.mapoker.application.game.GameReadService;
 import com.mapoker.application.history.UserTableHistoryService;
@@ -53,7 +54,7 @@ class LeavePublishesGameStateTest {
 
         var gameRepo = new InMemoryGameRepository();
         gameRead = new GameReadService(gameRepo);
-        var gameLifecycle = new GameLifecycleService(gameRepo, gameRead, publisherProvider);
+        var gameLifecycle = new GameLifecycleService(gameRepo, gameRead, publisherProvider, mock(GameActionService.class));
         store = new TableStore();
         var events = new TableEventPublisher(publisherProvider, gameRead);
         var query = new TableQueryService(store, gameRead, () -> false);

@@ -78,6 +78,7 @@ describe('applyHold', () => {
   it('スタック・ポット・拠出額は直前の表示のまま、盤面は最新、結果は隠す', () => {
     const held = applyHold(game(), finished())
     expect(held.status).toBe('showdown')
+    expect(held.result_held).toBe(true)
     expect(held.last_showdown).toBeUndefined()
     expect(held.pot_total).toBe(40)
     expect(held.players.map((p) => p.stack)).toEqual([480, 480])

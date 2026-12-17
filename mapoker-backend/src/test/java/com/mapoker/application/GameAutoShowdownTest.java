@@ -44,6 +44,7 @@ class GameAutoShowdownTest {
 
     private InMemoryGameRepository repo;
     private GameReadService read;
+    private InMemoryHandHistoryRepository historyRepo;
     private GameLifecycleService lifecycle;
     private GameActionService action;
     private TableQueryService tables;
@@ -65,12 +66,13 @@ class GameAutoShowdownTest {
             publishedStatuses.add(inv.<GameState>getArgument(1).getStatus());
             return null;
         }).when(publisher).publishGameState(anyString(), any(GameState.class), any());
-        var history = new HandHistoryService(new InMemoryHandHistoryRepository(),
+        historyRepo = new InMemoryHandHistoryRepository();
+        var history = new HandHistoryService(historyRepo,
                 new UserTableHistoryService(new InMemoryUserTableHistoryRepository()));
         read = new GameReadService(repo);
-        lifecycle = new GameLifecycleService(repo, read, provider(publisher));
         action = new GameActionService(repo, read, history, provider((TableMembershipService) null),
                 provider(tableQuery), provider(publisher));
+        lifecycle = new GameLifecycleService(repo, read, provider(publisher), action);
     }
 
     @BeforeEach
@@ -84,12 +86,12 @@ class GameAutoShowdownTest {
     }
 
     private String newHand() {
-        GameState created = lifecycle.createGame(TWO_PLAYERS, 0, 10, null, OddChipRule.LOW_INDEX);
+        GameState created = lifecycle.createGame(TWO_PLAYERS, 1, 10, null, OddChipRule.LOW_INDEX);
         lifecycle.startHand(created.getId(), 10);
         return created.getId();
     }
 
-    /** startHand でボタン 0→1。SB=P1, BB=P0。リバーの最後のチェック直前まで進める（7 アクション）。 */
+    /** 最初のボタンは作成時に指定した1。SB=P1, BB=P0。リバーの最後のチェック直前まで進める（7 アクション）。 */
     private void playUntilLastAction(String id) {
         action.applyAction(id, 1, ActionType.CALL, 0);
         action.applyAction(id, 0, ActionType.CHECK, 0);
@@ -164,6 +166,42 @@ class GameAutoShowdownTest {
         assertThat(after.getLastShowdown()).isNotNull();
         assertThat(totalStack(after)).isEqualTo(2000);
         assertThat(publishedStatuses).doesNotContain(GameStatus.SHOWDOWN);
+    }
+
+    @Test
+    void standaloneBlindAllInResolvesDuringStartAndRecordsOnlyShowdownAndPayout() {
+        var players = List.of(new GameLifecycleService.PlayerInput("sb", 5),
+                new GameLifecycleService.PlayerInput("bb", 10));
+        String id = lifecycle.createGame(players, 0, 10, 42L, OddChipRule.LOW_INDEX).getId();
+
+        GameState after = lifecycle.startHand(id, 10);
+
+        assertThat(after.getStatus()).isEqualTo(GameStatus.FINISHED);
+        assertThat(read.getGame(id).getStatus()).isEqualTo(GameStatus.FINISHED);
+        assertThat(after.getCommunity()).hasSize(5);
+        assertThat(after.getLastAction()).isNull();
+        assertThat(totalStack(after)).isEqualTo(15);
+        assertThat(repo.findActionsByGameId(id)).extracting(ActionRecord::actionType)
+                .containsOnly(ActionType.SHOWDOWN, ActionType.PAYOUT);
+        assertThat(historyRepo.findRecentByTableIds(List.of(id), 10)).hasSize(1);
+        assertThat(publishedStatuses).containsExactly(GameStatus.FINISHED);
+    }
+
+    @Test
+    void offlineBlindAllInWaitsForManualResultWithoutDealingCards() {
+        var players = List.of(new GameLifecycleService.PlayerInput("sb", 5),
+                new GameLifecycleService.PlayerInput("bb", 10));
+        String id = lifecycle.createRingGame(players, 10, OddChipRule.LOW_INDEX).getId();
+
+        GameState after = lifecycle.startHand(id, 10, false, true);
+
+        assertThat(after.getStatus()).isEqualTo(GameStatus.SHOWDOWN);
+        assertThat(after.getCommunity()).isEmpty();
+        assertThat(after.getPlayers()).allSatisfy(player -> assertThat(player.getHole()).containsOnlyNulls());
+        assertThat(repo.findActionsByGameId(id)).isEmpty();
+        assertThat(publishedStatuses).containsExactly(GameStatus.SHOWDOWN);
+        action.resolveOfflineShowdown(id, List.of(0));
+        assertThat(read.getGame(id).getStatus()).isEqualTo(GameStatus.FINISHED);
     }
 
     @Test

@@ -163,6 +163,22 @@ public class GameState {
         return g;
     }
 
+    /** API で作成する単体ゲームを、最初のハンドを待つ状態で初期化する。 */
+    public static GameState newStandaloneGame(
+            List<Player> players, int buttonIndex, int bigBlind, Random rng, OddChipRule oddChipRule) {
+        GameState game = newGame(players, buttonIndex, bigBlind, rng, oddChipRule);
+        game.status = GameStatus.FINISHED;
+        game.smallBlindIdx = -1;
+        game.bigBlindIdx = -1;
+        game.currentPlayer = -1;
+        return game;
+    }
+
+    private boolean isWaitingForFirstHand() {
+        // The persisted blind index is unset until the first hand posts blinds.
+        return status == GameStatus.FINISHED && smallBlindIdx == -1;
+    }
+
     /**
      * 新しいハンドを開始する（ストラドルなし）。
      *
@@ -197,6 +213,10 @@ public class GameState {
     public void startHand(int bigBlind, boolean doStraddle, boolean skipCardDeal) {
         if (status == GameStatus.SHOWDOWN)
             throw new IllegalStateException("cannot start hand: showdown not resolved");
+        boolean firstHand = isWaitingForFirstHand();
+        if (countPlayersWithChips() < PokerConstants.MIN_PLAYERS)
+            throw new IllegalStateException("not enough players with chips");
+
         status = GameStatus.IN_PROGRESS;
         foldWin = false;
         lastShowdown = null;
@@ -228,12 +248,13 @@ public class GameState {
                 activePlayers++;
             }
         }
-        if (activePlayers < PokerConstants.MIN_PLAYERS)
-            throw new IllegalStateException("not enough players with chips");
+        if (!firstHand || players.get(buttonIndex).isFolded()) {
+            buttonIndex = nextActive(buttonIndex);
+        }
 
-        buttonIndex = nextActive(buttonIndex);
-
-        if (!skipCardDeal) {
+        if (skipCardDeal) {
+            deck = null;
+        } else if (!firstHand || deck == null) {
             deck = Deck.newDeck();
             Deck.shuffle(deck, null);
         }
@@ -292,6 +313,27 @@ public class GameState {
         }
 
         currentPlayer = firstToAct();
+        if (bettingClosedByAllIn()) {
+            runOutBoard();
+        }
+    }
+
+    /** 行動可能なプレイヤーがいないか、残る 1 人が現在のベット額を満たしている。 */
+    public boolean bettingClosedByAllIn() {
+        Player actor = null;
+        for (Player p : players) {
+            if (p.isFolded() || p.isAllIn() || p.isSittingOut()) continue;
+            if (actor != null) return false;
+            actor = p;
+        }
+        return actor == null || actor.getContributed() >= currentBet;
+    }
+
+    private void runOutBoard() {
+        while (street != Street.RIVER) {
+            advanceStreet();
+        }
+        status = GameStatus.SHOWDOWN;
     }
 
     /**
@@ -427,11 +469,7 @@ public class GameState {
 
         if (isBettingRoundComplete()) {
             if (activeCount() <= 1) {
-                // all players are all-in, run out the board
-                while (street != Street.RIVER) {
-                    advanceStreet();
-                }
-                status = GameStatus.SHOWDOWN;
+                runOutBoard();
                 return applied;
             }
             if (street == Street.RIVER) {
@@ -636,7 +674,8 @@ public class GameState {
      */
     public int computeNextUtgIdx() {
         if (countPlayersWithChips() <= 2) return -1;
-        int nextButton = nextActiveByStack(buttonIndex);
+        int nextButton = isWaitingForFirstHand() && players.get(buttonIndex).getStack() > 0
+                ? buttonIndex : nextActiveByStack(buttonIndex);
         int nextSB = nextActiveByStack(nextButton);
         int nextBB = nextActiveByStack(nextSB);
         return nextActiveByStack(nextBB);
