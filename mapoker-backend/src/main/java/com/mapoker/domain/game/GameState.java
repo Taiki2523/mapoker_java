@@ -16,6 +16,8 @@ import com.mapoker.domain.rules.Street;
 import com.mapoker.domain.rules.TableState;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -857,7 +859,7 @@ public class GameState {
             if (tc > 0) entries.add(new Entry(i, tc));
         }
         if (entries.isEmpty()) return List.of();
-        entries.sort(java.util.Comparator.comparingInt(Entry::contrib));
+        entries.sort(Comparator.comparingInt(Entry::contrib));
 
         List<SidePot> pots = new ArrayList<>();
         List<Entry> remaining = new ArrayList<>(entries);
@@ -887,14 +889,18 @@ public class GameState {
         return out;
     }
 
+    // 端数はポットの勝者に 1 チップずつ配る。順番は low_index なら席番号の昇順、button_left ならボタンの左から時計回り。
+    // winners はサイドポット構築の都合で拠出額順に並んでいるため、必ず並べ直す。
     private void distributeRemainder(int[] payouts, List<Integer> winners, int rem) {
         if (rem <= 0) return;
+        List<Integer> order;
         if (oddChipRule == OddChipRule.BUTTON_LEFT) {
-            List<Integer> order = orderByButtonLeft(winners);
-            for (int i = 0; i < rem; i++) payouts[order.get(i % order.size())]++;
+            order = orderByButtonLeft(winners);
         } else {
-            for (int i = 0; i < rem; i++) payouts[winners.get(i % winners.size())]++;
+            order = new ArrayList<>(winners);
+            Collections.sort(order);
         }
+        for (int i = 0; i < rem; i++) payouts[order.get(i % order.size())]++;
     }
 
     private List<Integer> orderByButtonLeft(List<Integer> winners) {

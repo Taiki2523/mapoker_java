@@ -1,9 +1,11 @@
 package com.mapoker.domain.game;
 
+import com.mapoker.domain.card.Card;
 import com.mapoker.domain.rules.Action;
 import com.mapoker.domain.rules.ActionType;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
@@ -227,6 +229,53 @@ class GameStateSidePotTest {
         assertThat(g.getPlayers().stream().mapToInt(Player::getStack).sum()).isEqualTo(200);
     }
 
+    @Test
+    void oddChipLowIndexGoesToLowestSeatNotLowestContributor() {
+        // #194: p0=30, p1=20(オールイン), p2=5(フォールド)。p0 と p1 が引き分け
+        // メインポット 15 の端数 1 は拠出額の少ない p1 ではなく、席番号の小さい p0 に渡る
+        GameState g = showdownState(OddChipRule.LOW_INDEX, 0, new int[]{30, 20, 5}, 2);
+
+        ShowdownResult result = g.resolveShowdownManual(List.of(0, 1));
+
+        assertThat(result.payouts()).containsExactly(33, 22, 0);
+    }
+
+    @Test
+    void oddChipLowIndexGoesToLowestSeatInCardShowdown() {
+        // カード評価の経路でも同じ。ボードのロイヤルフラッシュで p0 と p1 が引き分ける
+        GameState g = showdownState(OddChipRule.LOW_INDEX, 0, new int[]{30, 20, 5}, 2);
+        g.setCommunity(cards("AS", "KS", "QS", "JS", "TS"));
+        g.getPlayers().get(0).setHole(new Card[]{Card.parse("2C"), Card.parse("3D")});
+        g.getPlayers().get(1).setHole(new Card[]{Card.parse("4C"), Card.parse("5D")});
+
+        ShowdownResult result = g.resolveShowdown();
+
+        assertThat(result.payouts()).containsExactly(33, 22, 0);
+    }
+
+    @Test
+    void oddChipLowIndexInSidePotWithThreeWinners() {
+        // p0=40, p1=30(オールイン), p2=20(オールイン), p3=40(負け), p4=10(オールイン・負け)
+        // 勝者 p0,p1,p2。メイン 50 → 16 ずつ端数 2（p0,p1）、サイド1 40 → 13 ずつ端数 1（p0）
+        // サイド2 30 → p0,p1 で 15 ずつ、サイド3 20 → p0
+        GameState g = showdownState(OddChipRule.LOW_INDEX, 0, new int[]{40, 30, 20, 40, 10}, -1);
+
+        ShowdownResult result = g.resolveShowdownManual(List.of(0, 1, 2));
+
+        assertThat(result.payouts()).containsExactly(66, 45, 29, 0, 0);
+    }
+
+    @Test
+    void oddChipButtonLeftInSidePotWithThreeWinners() {
+        // 上と同じ拠出で button=1。ボタンの左から p2 → p3 → p4 → p0 → p1 の順に端数を渡す
+        // メイン 50 の端数 2 は p2,p0、サイド1 40 の端数 1 は p2
+        GameState g = showdownState(OddChipRule.BUTTON_LEFT, 1, new int[]{40, 30, 20, 40, 10}, -1);
+
+        ShowdownResult result = g.resolveShowdownManual(List.of(0, 1, 2));
+
+        assertThat(result.payouts()).containsExactly(65, 44, 31, 0, 0);
+    }
+
     /**
      * 端数が出る分配を物理カードモード（手動の勝者宣言）で決定的に作る。
      *
@@ -316,6 +365,28 @@ class GameStateSidePotTest {
     // -----------------------------------------------------------------------
     // ヘルパー
     // -----------------------------------------------------------------------
+
+    /**
+     * 拠出額を直接指定してショーダウン待ちの状態を作る。
+     *
+     * @param foldedIndex フォールド済みにする席（なければ -1）
+     */
+    private static GameState showdownState(OddChipRule rule, int buttonIndex, int[] contribs, int foldedIndex) {
+        List<Player> players = new ArrayList<>();
+        for (int i = 0; i < contribs.length; i++) players.add(new Player("p" + i, 100));
+        GameState g = GameState.newGame(players, buttonIndex, 10, new Random(1), rule);
+        for (int i = 0; i < contribs.length; i++) g.getPlayers().get(i).setTotalContrib(contribs[i]);
+        if (foldedIndex >= 0) g.getPlayers().get(foldedIndex).setFolded(true);
+        g.setButtonIndex(buttonIndex);
+        g.setStatus(GameStatus.SHOWDOWN);
+        return g;
+    }
+
+    private static List<Card> cards(String... codes) {
+        List<Card> out = new ArrayList<>();
+        for (String c : codes) out.add(Card.parse(c));
+        return out;
+    }
 
     /** アクティブプレイヤーが全員チェック/コールしてショーダウンまで進める。 */
     private static void advanceToShowdown(GameState g) {
