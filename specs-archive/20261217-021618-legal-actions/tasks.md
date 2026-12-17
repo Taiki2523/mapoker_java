@@ -45,7 +45,7 @@ description: "合法手をサーバーが返すための実装タスク"
 - [x] T014 [P] Claude 担当。`CLAUDE.md` の最小レイズを FR-006 に合わせ、最小レイズ幅 `max(BB, currentBet)` と raise-to 下限 `currentBet + max(BB, currentBet)` を区別する。
 - [X] T015 [P] `docs/designs/API.md` と `docs/designs/RULES.md` に合法手の契約、現行の `call` 入力と支払額、raise-to 下限、短いオールイン後の行動済み・未行動の扱いを反映する。
 - [x] T016 `specs/20261217-021618-legal-actions/quickstart.md` に沿って Maven、Vitest、フロントのビルドと lint、curl、ブラウザを確認する。Claude が `harness/verify.sh` を実行し、失敗チェックと終了コードを記録する。
-- [ ] T017 Claude が収束確認と利用者の確認を経て `docs/specs/table-play.md` に合法手・画面・FR-007 を反映する。現行のコール、開始時の自動進行、接続・吹き出しの規定を維持する。`AGENTS.md` の仕様ライフサイクルと `.agents/skills/spec-archive/SKILL.md` に従って Feature をアーカイブし、反映とアーカイブを含む最終差分で `harness/verify.sh` の成功と別セッションのレビューを確認する。
+- [x] T017 Claude が収束確認と利用者の確認を経て `docs/specs/table-play.md` に合法手・画面・FR-007 を反映する。現行のコール、開始時の自動進行、接続・吹き出しの規定を維持する。`AGENTS.md` の仕様ライフサイクルと `.agents/skills/spec-archive/SKILL.md` に従って Feature をアーカイブし、反映とアーカイブを含む最終差分で `harness/verify.sh` の成功と別セッションのレビューを確認する。
 
 ## 依存関係と実行順
 
@@ -63,3 +63,7 @@ description: "合法手をサーバーが返すための実装タスク"
 ## 実装戦略
 
 最初に US3 のルールを単独で検証し、次に US2 の API を curl で確認する。利用者向け MVP は US1 の両卓での操作までとし、その成立に必要な US2 と US3 を含める。
+
+## Phase 7: Convergence
+
+- [x] T018 `docs/specs/table-play.md` に、ベットもレイズもできない手番では額を選べないことを明記する。短いオールイン後に未行動の席がレイズできるのは、最小レイズ額に届くなど通常の条件を満たす場合であることも明記する（FR-006、FR-007、FR-010、FR-012、T017、partial）。
