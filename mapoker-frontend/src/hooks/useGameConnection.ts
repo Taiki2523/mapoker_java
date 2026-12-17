@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { fetchGame, fetchMembers } from '../api'
+import { createLatestFetch } from '../latestFetch'
 import { createStompClient, subscribeGame, subscribeHoleCards, subscribeMembers } from '../ws'
 import { mapMembers } from '../utils'
 import type { GameState, RoomMember, RoomMemberApi, Showdown } from '../types'
@@ -21,6 +22,7 @@ type Callbacks = {
 export function useGameConnection(gameId: string, cb: Callbacks) {
   const [autoRefresh, setAutoRefresh] = useState(true)
   const stompClientRef = useRef<ReturnType<typeof createStompClient> | null>(null)
+  const [latestGame] = useState(createLatestFetch)
 
   const refreshGame = async (id = gameId) => {
     if (!id) return
@@ -38,8 +40,8 @@ export function useGameConnection(gameId: string, cb: Callbacks) {
           }
         } catch { /* ignore */ }
       }
-      const data = await fetchGame(id, seat, cb.isSpectator)
-      if (cb.acceptGame(data)) cb.setShowdown(data.last_showdown ?? null)
+      const data = await latestGame.run(() => fetchGame(id, seat, cb.isSpectator))
+      if (data && cb.acceptGame(data)) cb.setShowdown(data.last_showdown ?? null)
     } catch { /* ignore */ }
   }
 
@@ -63,6 +65,7 @@ export function useGameConnection(gameId: string, cb: Callbacks) {
       cb.resetActionObservation(gameId)
       subscribeGame(client, gameId, (payload) => {
         if (!active) return
+        latestGame.pushed()
         if (payload.streetRevealedAt) {
           cb.streetRevealedAtRef.current = new Date(payload.streetRevealedAt).getTime()
         }
