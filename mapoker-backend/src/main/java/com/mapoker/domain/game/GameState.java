@@ -10,6 +10,7 @@ import com.mapoker.domain.hand.HandRank;
 import com.mapoker.domain.hand.HandValue;
 import com.mapoker.domain.rules.Action;
 import com.mapoker.domain.rules.ActionValidator;
+import com.mapoker.domain.rules.LegalActions;
 import com.mapoker.domain.rules.PlayerState;
 import com.mapoker.domain.rules.Street;
 import com.mapoker.domain.rules.TableState;
@@ -41,7 +42,8 @@ import java.util.Set;
  * <h2>制約</h2>
  * <ul>
  *   <li>{@code bet}/{@code raise} の {@code amount} は増分ではなく合計額（raise-to total）</li>
- *   <li>最小レイズ = {@code max(bigBlind, lastRaiseSize)}。サブミニオールインは許容するが
+ *   <li>最小レイズ幅は {@code max(bigBlind, currentBet)}、raise-to 下限は
+ *       {@code currentBet + max(bigBlind, currentBet)}。サブミニオールインは許容するが
  *       {@code raiseOpen=false} にしてベッティングを再オープンしない</li>
  *   <li>奇数チップの端数配分は {@link OddChipRule} で制御する</li>
  * </ul>
@@ -389,6 +391,23 @@ public class GameState {
         return result;
     }
 
+    public LegalActions legalActions() {
+        if (status != GameStatus.IN_PROGRESS || currentPlayer < 0 || currentPlayer >= players.size()) {
+            return null;
+        }
+        return LegalActions.from(tableState(), playerState(currentPlayer));
+    }
+
+    private TableState tableState() {
+        return new TableState(street, bigBlindSize, currentBet, lastRaiseSize, raiseOpen);
+    }
+
+    private PlayerState playerState(int playerIndex) {
+        Player player = players.get(playerIndex);
+        return new PlayerState(player.getStack(), player.getContributed(),
+                player.isFolded(), player.isAllIn(), acted[playerIndex]);
+    }
+
     public Action applyAction(int playerIndex, Action action) {
         if (status != GameStatus.IN_PROGRESS)
             throw new IllegalStateException("game not in progress");
@@ -396,10 +415,7 @@ public class GameState {
             throw new IllegalStateException("not current player");
 
         Player p = players.get(playerIndex);
-        TableState table = new TableState(street, bigBlindSize, currentBet, lastRaiseSize, raiseOpen);
-        PlayerState playerState = new PlayerState(
-                p.getStack(), p.getContributed(), p.isFolded(), p.isAllIn(), acted[playerIndex]);
-        ActionValidator.validate(table, playerState, action);
+        ActionValidator.validate(tableState(), playerState(playerIndex), action);
 
         int previousContribution = p.getContributed();
         switch (action.type()) {
@@ -435,7 +451,7 @@ public class GameState {
                     int raiseSize = target - currentBet;
                     int previousBet = currentBet;
                     currentBet = target;
-                    if (raiseSize >= minRaiseSize(bigBlindSize, previousBet)) {
+                    if (raiseSize >= ActionValidator.minRaiseSize(bigBlindSize, previousBet)) {
                         lastRaiseSize = raiseSize;
                         raiseOpen = true;
                         resetActedExcept(playerIndex);
@@ -838,10 +854,6 @@ public class GameState {
             if (set.contains(idx)) out.add(idx);
         }
         return out;
-    }
-
-    private static int minRaiseSize(int bigBlind, int lastRaise) {
-        return Math.max(bigBlind, lastRaise);
     }
 
     // ---- getters ----

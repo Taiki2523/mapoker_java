@@ -1,5 +1,6 @@
 package com.mapoker.interfaces.http.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.mapoker.domain.card.Card;
 import com.mapoker.domain.card.Rank;
@@ -11,6 +12,7 @@ import com.mapoker.domain.game.Player;
 import com.mapoker.domain.game.ShowdownResult;
 import com.mapoker.domain.hand.CurrentHand;
 import com.mapoker.domain.hand.HandRank;
+import com.mapoker.domain.rules.LegalActions;
 import com.mapoker.domain.rules.Street;
 
 import java.util.ArrayList;
@@ -37,6 +39,7 @@ import java.util.List;
  * @param canStartHand ハンド開始可否
  * @param viewerMembershipActive 閲覧者の参加状態
  * @param canRebuy リバイ可否
+ * @param legalActions 手番のプレイヤーの合法手
  * @param lastAction 直近プレイヤー行動
  * @param lastShowdown 直近ショーダウン結果
  * @param ante アンティ額（0 でアンティなし）
@@ -62,6 +65,7 @@ public record GameResponse(
         @JsonProperty("can_start_hand") boolean canStartHand,
         @JsonProperty("viewer_membership_active") boolean viewerMembershipActive,
         @JsonProperty("can_rebuy") boolean canRebuy,
+        @JsonInclude(JsonInclude.Include.ALWAYS) @JsonProperty("legal_actions") LegalActionsDto legalActions,
         @JsonProperty("last_action") LastActionDto lastAction,
         @JsonProperty("last_showdown") ShowdownDto lastShowdown,
         int ante,
@@ -71,6 +75,30 @@ public record GameResponse(
         @JsonProperty("showdown_declarations") java.util.Map<Integer, Boolean> showdownDeclarations
 ) {
     public record LastActionDto(int seq, @JsonProperty("player_index") int playerIndex, String type, int amount) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record LegalActionsDto(
+            Boolean fold, Boolean check, AmountDto call, RangeDto bet, RangeDto raise,
+            @JsonProperty("all_in") AmountDto allIn) {
+        public record AmountDto(int amount) {}
+        public record RangeDto(int min, int max) {}
+
+        static LegalActionsDto from(LegalActions actions) {
+            if (actions == null) return null;
+            return new LegalActionsDto(
+                    actions.fold() ? true : null,
+                    actions.check() ? true : null,
+                    amount(actions.call()), range(actions.bet()), range(actions.raise()), amount(actions.allIn()));
+        }
+
+        private static AmountDto amount(Integer amount) {
+            return amount == null ? null : new AmountDto(amount);
+        }
+
+        private static RangeDto range(LegalActions.Range range) {
+            return range == null ? null : new RangeDto(range.min(), range.max());
+        }
+    }
 
     /**
      * プレイヤー表示 DTO です。
@@ -199,7 +227,7 @@ public record GameResponse(
                 g.getButtonIndex(), g.getSmallBlindIdx(), g.getBigBlindIdx(), g.getCurrentPlayer(),
                 g.getCurrentBet(), g.getLastRaiseSize(), g.getBigBlindSize(),
                 g.getPot(), playerResponses, g.getCommunity(), g.getOddChipRule(),
-                canStartHand, viewerMembershipActive, canRebuy, lastAction, showdownDto,
+                canStartHand, viewerMembershipActive, canRebuy, LegalActionsDto.from(g.legalActions()), lastAction, showdownDto,
                 g.getAnte(), g.isStraddleEnabled(), g.getStraddleIdx(), g.computeNextUtgIdx(),
                 g.getShowdownDeclarations().isEmpty() ? null : g.getShowdownDeclarations());
     }

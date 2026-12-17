@@ -23,7 +23,19 @@ export type LastAction = {
   amount: number
 }
 
+export type BetRange = { min: number; max: number }
+
+export type LegalActions = {
+  fold?: true
+  check?: true
+  call?: { amount: number }
+  bet?: BetRange
+  raise?: BetRange
+  all_in?: { amount: number }
+}
+
 export type GameState = {
+  legal_actions: LegalActions | null
   /** 画面だけで使う。結果表示を保持中の状態（API は返さない） */
   result_held?: boolean
   last_action?: LastAction | null

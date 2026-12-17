@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { BetPreset, GameState, Player, Table } from '../../types'
+import type { GameState, Player, Table } from '../../types'
 import { TopBar } from './TopBar'
 import { ActionPanel } from './ActionPanel'
 import { t } from '../../i18n'
@@ -15,15 +15,11 @@ type Props = {
   autoRefresh: boolean
   setAutoRefresh: (v: boolean) => void
   loading: boolean
+  actionAmount: number
+  setActionAmount: (amount: number) => void
   error: string
   inviteCopied: boolean
   leavePending: boolean
-  toCall: number
-  minRaise: number
-  maxBet: number
-  betPresets: BetPreset[]
-  actionAmount: number
-  setActionAmount: (n: number) => void
   canAct: boolean
   winnerNames: string
   displayName: (idx: number) => string
@@ -51,8 +47,7 @@ function fmtChips(chips: number): string {
 export function OfflineGameScreen({
   game, mySeat, mySeatIndex, table,
   autoRefresh, setAutoRefresh,
-  loading, error, inviteCopied, leavePending,
-  toCall, minRaise, maxBet, betPresets, actionAmount, setActionAmount,
+  actionAmount, setActionAmount, loading, error, inviteCopied, leavePending,
   canAct, winnerNames, displayName,
   onCopyInvite, onOpenMyPage, onLeaveRoom, onSendAction, onOfflineWin,
   doStraddle, onToggleStraddle,
@@ -312,10 +307,6 @@ export function OfflineGameScreen({
           mySeatIndex={mySeat}
           canAct={canAct}
           loading={loading}
-          toCall={toCall}
-          minRaise={minRaise}
-          maxBet={maxBet}
-          betPresets={betPresets}
           actionAmount={actionAmount}
           setActionAmount={setActionAmount}
           myHandName={null}

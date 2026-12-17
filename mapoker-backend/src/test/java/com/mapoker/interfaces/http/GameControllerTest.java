@@ -15,6 +15,7 @@ import com.mapoker.domain.game.LastAction;
 import com.mapoker.domain.game.GameStatus;
 import com.mapoker.domain.game.OddChipRule;
 import com.mapoker.domain.game.Player;
+import com.mapoker.domain.rules.Action;
 import com.mapoker.domain.rules.ActionType;
 import com.mapoker.infrastructure.config.GameProperties;
 import com.mapoker.interfaces.http.dto.ApplyActionRequest;
@@ -30,6 +31,7 @@ import org.springframework.security.core.userdetails.User;
 
 import java.util.List;
 import java.util.Random;
+import tools.jackson.databind.json.JsonMapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -247,6 +249,38 @@ class GameControllerTest {
 
         assertThat(response.lastAction()).isEqualTo(new GameResponse.LastActionDto(1, 1, "call", 5));
         assertThat(response.id()).isEqualTo(state.getId());
+    }
+
+    @Test
+    void legalActionsMatchAfterActionForSeatedViewerAndSpectator() {
+        GameState state = startedGame();
+        state.applyAction(state.getCurrentPlayer(), Action.of(ActionType.CALL, 0));
+        when(gameService.getGame("g1")).thenReturn(state);
+        when(gameAction.applyAction("g1", 1, ActionType.CALL, 0)).thenReturn(state);
+
+        var request = new ApplyActionRequest(1, new ApplyActionRequest.ActionDto(ActionType.CALL, 0));
+        var mapper = JsonMapper.builder().build();
+        var legal = mapper.valueToTree(controller.applyAction("g1", request, null, null)).get("legal_actions");
+
+        assertThat(legal).isEqualTo(mapper.readTree("""
+                {"fold":true,"check":true,"raise":{"min":20,"max":1000},"all_in":{"amount":1000}}
+                """));
+        assertThat(mapper.valueToTree(controller.getGame("g1", 0, "0", null)).get("legal_actions"))
+                .isEqualTo(legal);
+        assertThat(mapper.valueToTree(controller.getGame("g1", null, "1", null)).get("legal_actions"))
+                .isEqualTo(legal);
+    }
+
+    @Test
+    void legalActionsAreExplicitlyNullBeforeStartAndAfterFinish() {
+        var waiting = GameState.newStandaloneGame(
+                List.of(new Player("sb", 5), new Player("bb", 10)),
+                0, 10, new Random(1), OddChipRule.LOW_INDEX);
+        when(gameService.getGame("g1")).thenReturn(waiting, finishedGame());
+
+        var mapper = JsonMapper.builder().build();
+        assertThat(mapper.valueToTree(controller.getGame("g1", null, "0", null)).get("legal_actions").isNull()).isTrue();
+        assertThat(mapper.valueToTree(controller.getGame("g1", null, "0", null)).get("legal_actions").isNull()).isTrue();
     }
 
     @Test

@@ -16,6 +16,9 @@ import com.mapoker.domain.game.GameStatus;
 import com.mapoker.domain.game.OddChipRule;
 import com.mapoker.domain.game.Player;
 import com.mapoker.domain.hand.PreflopKind;
+import com.mapoker.domain.rules.Action;
+import com.mapoker.domain.rules.ActionType;
+import com.mapoker.interfaces.http.dto.GameResponse;
 import com.mapoker.interfaces.ws.dto.GameBroadcastPayload;
 import com.mapoker.interfaces.ws.dto.HoleCardsPayload;
 import java.time.Instant;
@@ -25,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import tools.jackson.databind.json.JsonMapper;
 
 class GameEventPublisherTest {
 
@@ -110,6 +114,53 @@ class GameEventPublisherTest {
         ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
         verify(messaging).convertAndSend(eq("/topic/tables/" + id + "/game"), captor.capture());
         assertThat(((GameBroadcastPayload) captor.getValue()).game().canStartHand()).isTrue();
+    }
+
+    @Test
+    void broadcastCarriesTheSameLegalActionsAsHttpAfterCall() {
+        GameState g = game();
+        g.applyAction(g.getCurrentPlayer(), Action.of(ActionType.CALL, 0));
+        publisher.publishGameState("t1", g);
+
+        var mapper = JsonMapper.builder().build();
+        var legal = mapper.valueToTree(broadcast().game()).get("legal_actions");
+        assertThat(legal).isEqualTo(mapper.valueToTree(GameResponse.from(g, 0, false)).get("legal_actions"));
+        assertThat(legal).isEqualTo(mapper.readTree("""
+                {"fold":true,"check":true,"raise":{"min":20,"max":100},"all_in":{"amount":100}}
+                """));
+    }
+
+    @Test
+    void onlineBlindRunoutPublishesFiveCardsAndNullLegalActions() {
+        GameState g = blindRunout(false);
+        assertThat(g.getStatus()).isEqualTo(GameStatus.SHOWDOWN);
+        g.applyPayouts(g.resolveShowdown().payouts());
+        publisher.publishGameState("t1", g);
+
+        var response = broadcast().game();
+        assertThat(response.status()).isEqualTo(GameStatus.FINISHED);
+        assertThat(response.community()).hasSize(5);
+        assertThat(JsonMapper.builder().build().valueToTree(response).get("legal_actions").isNull()).isTrue();
+    }
+
+    @Test
+    void offlineBlindRunoutPublishesNoCardsAndNullLegalActions() {
+        GameState g = blindRunout(true);
+        publisher.publishGameState("t1", g);
+
+        var response = broadcast().game();
+        assertThat(response.status()).isEqualTo(GameStatus.SHOWDOWN);
+        assertThat(response.community()).isEmpty();
+        assertThat(response.players()).allSatisfy(player -> assertThat(player.hole()).isNull());
+        assertThat(JsonMapper.builder().build().valueToTree(response).get("legal_actions").isNull()).isTrue();
+    }
+
+    private static GameState blindRunout(boolean offline) {
+        GameState g = GameState.newStandaloneGame(
+                List.of(new Player("sb", 5), new Player("bb", 10)),
+                0, 10, new Random(1), OddChipRule.LOW_INDEX);
+        g.startHand(10, false, offline);
+        return g;
     }
 
     @Test

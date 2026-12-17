@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useMatch, useNavigate } from 'react-router-dom'
 import './App.css'
+import { betSelection } from './betting'
 import {
   apiLogout, apiDeclareShowdown, createTable, fetchMe, fetchVersion, joinTable, leaveTable, seatOffline,
 } from './api'
@@ -8,7 +9,7 @@ import { hasTranslation, t } from './i18n'
 import { createLastActionObserver } from './lastAction'
 import { mapMembers } from './utils'
 import type {
-  AuthUser, BetPreset, CreateGameConfig, GameState, LastAction, RoomMember, RoomMemberApi,
+  AuthUser, CreateGameConfig, GameState, LastAction, RoomMember, RoomMemberApi,
   Showdown, Table,
 } from './types'
 import { AuthScreen } from './components/AuthScreen'
@@ -107,6 +108,7 @@ function App() {
 
   // サーバーが最後のアクションで確定したショーダウン結果を、カード公開アニメーションの後に表示する
   const { game, showdown } = useRevealHold({ rawGame, rawShowdown, cardRevealEndsAtRef, streetRevealedAtRef })
+
   const prevIsMyTurnRef = useRef(false)
 
   // ---- hooks ----
@@ -134,44 +136,6 @@ function App() {
     : ''
   const urlInviteCode = new URLSearchParams(window.location.search).get('code') ?? null
 
-  const toCall = useMemo(() => {
-    if (!game || !currentPlayer) return 0
-    return Math.max(0, game.current_bet - currentPlayer.contributed)
-  }, [game, currentPlayer])
-
-  const minRaise = useMemo(() => {
-    if (!game) return 0
-    return game.current_bet === 0 ? game.big_blind : game.current_bet * 2
-  }, [game])
-
-  const maxBet = useMemo(() => {
-    if (!game || mySeat === null) return 0
-    return game.players[mySeat]?.stack ?? 0
-  }, [game, mySeat])
-
-  const betPresets = useMemo((): BetPreset[] => {
-    if (!game) return []
-    const cap = Math.max(maxBet, minRaise)
-    const clamp = (v: number) => Math.min(cap, Math.max(minRaise, v))
-    if (game.street === 'preflop') {
-      return [
-        { label: 'x2', amount: clamp(game.current_bet * 2) },
-        { label: 'x3', amount: clamp(game.current_bet * 3) },
-        { label: 'x4', amount: clamp(game.current_bet * 4) },
-        { label: 'ALL', amount: maxBet },
-      ].filter((p) => p.amount > 0 && p.amount <= maxBet)
-    }
-    const pot = game.pot_total
-    return [
-      { label: t('presetMin'), amount: minRaise },
-      { label: '30%', amount: clamp(Math.round(pot * 0.3)) },
-      { label: '50%', amount: clamp(Math.round(pot * 0.5)) },
-      { label: '100%', amount: clamp(pot) },
-      { label: '200%', amount: clamp(pot * 2) },
-      { label: t('presetAll'), amount: maxBet },
-    ].filter((p) => p.amount > 0 && p.amount <= maxBet)
-  }, [game, minRaise, maxBet])
-
   const myHandName = useMemo(() => {
     if (mySeat === null || !game) return null
     const hand = game.players[mySeat]?.current_hand
@@ -191,8 +155,8 @@ function App() {
   }, [game, mySeat])
 
   const canAct = useMemo(
-    () => isMyTurn && game?.status === 'in_progress' && !isSpectator,
-    [game?.status, isMyTurn, isSpectator]
+    () => isMyTurn && game?.status === 'in_progress' && !isSpectator && Boolean(game.legal_actions),
+    [game?.status, game?.legal_actions, isMyTurn, isSpectator]
   )
 
   // ---- 手番通知音 ----
@@ -329,11 +293,11 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])  // mount 時のみ
 
-  // isMyTurn 変化で actionAmount をリセット
+  const minimumAmount = betSelection(game?.legal_actions ?? null)?.min ?? 0
   useEffect(() => {
-    if (isMyTurn && !prevIsMyTurnRef.current) setActionAmount(minRaise)
-    prevIsMyTurnRef.current = isMyTurn
-  }, [isMyTurn, minRaise])
+    if (canAct && !prevIsMyTurnRef.current) setActionAmount(minimumAmount)
+    prevIsMyTurnRef.current = canAct
+  }, [canAct, minimumAmount])
 
   // 自動ハンド開始
   useEffect(() => {
@@ -705,10 +669,6 @@ function App() {
           error={error}
           inviteCopied={inviteCopied}
           leavePending={leavePending}
-          toCall={toCall}
-          minRaise={minRaise}
-          maxBet={maxBet}
-          betPresets={betPresets}
           myHandName={myHandName}
           currentPlayer={currentPlayer}
           canAct={canAct}

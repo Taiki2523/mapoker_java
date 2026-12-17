@@ -48,12 +48,12 @@ public final class ActionValidator {
             case RAISE -> {
                 if (table.currentBet() == 0)
                     throw new IllegalArgumentException("cannot raise: no bet to raise");
-                if (!table.raiseOpen())
+                if (!table.raiseOpen() && player.hasActed())
                     throw new IllegalArgumentException("cannot raise: betting not reopened");
                 if (action.amount() <= table.currentBet())
                     throw new IllegalArgumentException("raise must be above current bet (" + table.currentBet() + ")");
                 int raiseSize = action.amount() - table.currentBet();
-                int minRaise = minRaiseSize(table);
+                int minRaise = minRaiseSize(table.bigBlind(), table.currentBet());
                 if (raiseSize < minRaise)
                     throw new IllegalArgumentException("raise size must be at least " + minRaise);
                 if (action.amount() > maxRaise)
@@ -67,11 +67,11 @@ public final class ActionValidator {
         }
     }
 
-    private static int minRaiseSize(TableState table) {
-        return Math.max(table.currentBet(), table.bigBlind());
+    public static int minRaiseSize(int bigBlind, int currentBet) {
+        return Math.max(bigBlind, currentBet);
     }
 
-    private static int currentToCall(TableState table, PlayerState player) {
+    static int currentToCall(TableState table, PlayerState player) {
         int toCall = table.currentBet() - player.contributed();
         return Math.max(toCall, 0);
     }
