@@ -12,6 +12,7 @@ Claude Code と Codex の両方に適用する。作業の進め方と分担は 
 ## Issue の管理
 
 - Issue を作るときは、マイルストーンを付け、`@me` が所有する非公開の GitHub Projects ボード `mapoker` に追加する（`gh issue create --milestone <版> --project mapoker`。`--project` には `gh auth refresh -s project` が必要）。
+- 急がないなどで版を決めない Issue は、利用者の判断でマイルストーンを付けなくてよい（ボードには追加する）。
 - マイルストーンはリリースの版（`vX.Y.Z`）ごとに作る。対象の版が不明なら利用者に確認し、対象のマイルストーンがなければ作る。リリースしたら、残った Issue を次の版へ移し、リリースした版のマイルストーンを閉じる。
 - PR にも対象 Issue と同じマイルストーンを付ける。
 - 脆弱性対応には Issue やボードを使わず、`vulnerability-response` Skill に従う。
