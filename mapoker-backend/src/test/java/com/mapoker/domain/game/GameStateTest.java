@@ -5,6 +5,7 @@ import com.mapoker.domain.rules.ActionType;
 import com.mapoker.domain.rules.Street;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
@@ -258,5 +259,171 @@ class GameStateTest {
         assertThatThrownBy(() ->
                 GameState.newGame(List.of(new Player("p1", 100)), 0, 10, null, null))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void tooManyPlayersThrows() {
+        List<Player> players = new ArrayList<>();
+        for (int i = 0; i < 10; i++) players.add(new Player("p" + i, 100));
+
+        assertThatThrownBy(() -> GameState.newGame(players, 0, 10, null, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("players must be 2-9");
+    }
+
+    @Test
+    void nonPositiveBigBlindThrows() {
+        List<Player> players = List.of(new Player("p1", 100), new Player("p2", 100));
+
+        assertThatThrownBy(() -> GameState.newGame(players, 0, 0, null, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("big blind must be positive");
+    }
+
+    @Test
+    void buttonIndexOutOfRangeThrows() {
+        List<Player> players = List.of(new Player("p1", 100), new Player("p2", 100));
+
+        assertThatThrownBy(() -> GameState.newGame(players, -1, 10, null, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("invalid button index");
+        assertThatThrownBy(() -> GameState.newGame(players, 2, 10, null, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("invalid button index");
+    }
+
+    @Test
+    void nullOddChipRuleDefaultsToLowIndexAndNegativeAnteIsClamped() {
+        List<Player> players = List.of(new Player("p1", 100), new Player("p2", 100));
+        GameState g = GameState.newGame(players, 0, 10, null, null, -5);
+
+        assertThat(g.getOddChipRule()).isEqualTo(OddChipRule.LOW_INDEX);
+        assertThat(g.getAnte()).isZero();
+    }
+
+    @Test
+    void newGameCopiesPlayersSoCallerListIsNotMutated() {
+        Player original = new Player("p1", 100);
+        GameState g = GameState.newGame(List.of(original, new Player("p2", 100)), 0, 10, null, null);
+        g.startHand(10);
+
+        assertThat(original.getStack()).isEqualTo(100);
+        assertThat(original.getContributed()).isZero();
+    }
+
+    @Test
+    void startHandThrowsWhenFewerThanTwoPlayersHaveChips() {
+        GameState g = GameState.newGame(
+                List.of(new Player("p1", 100), new Player("p2", 0), new Player("p3", 0)),
+                0, 10, new Random(42), OddChipRule.LOW_INDEX);
+
+        assertThat(g.canStartHand()).isFalse();
+        assertThatThrownBy(() -> g.startHand(10))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("not enough players with chips");
+    }
+
+    @Test
+    void startHandFoldsPlayersWithoutChipsAndSkipsThemForBlinds() {
+        GameState g = GameState.newGame(
+                List.of(new Player("p1", 100), new Player("p2", 0), new Player("p3", 100)),
+                2, 10, new Random(42), OddChipRule.LOW_INDEX);
+        g.startHand(10);
+
+        assertThat(g.getPlayers().get(1).isFolded()).isTrue();
+        assertThat(g.getPlayers().get(1).getHole()).allSatisfy(card -> assertThat(card).isNull());
+        // 2 人だけ在席するのでヘッズアップ扱い（ボタン = SB）
+        assertThat(g.getSmallBlindIdx()).isEqualTo(g.getButtonIndex());
+        assertThat(g.getSmallBlindIdx()).isNotEqualTo(1);
+        assertThat(g.getBigBlindIdx()).isNotEqualTo(1);
+    }
+
+    @Test
+    void applyActionThrowsWhenHandIsNotInProgress() {
+        GameState g = newGame2P();
+        g.startHand(10);
+        finishHandByFoldingToWinner(g);
+
+        assertThatThrownBy(() -> g.applyAction(g.getCurrentPlayer(), Action.of(ActionType.CHECK, 0)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("game not in progress");
+    }
+
+    @Test
+    void applyPayoutsRejectsLengthMismatch() {
+        GameState g = newGame2P();
+        g.startHand(10);
+
+        assertThatThrownBy(() -> g.applyPayouts(List.of(20)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("payouts length mismatch");
+    }
+
+    @Test
+    void applyPayoutsAddsChipsAndResetsPot() {
+        GameState g = newGame2P();
+        g.startHand(10);
+        int stack0 = g.getPlayers().get(0).getStack();
+        int stack1 = g.getPlayers().get(1).getStack();
+
+        g.applyPayouts(List.of(15, 0));
+
+        assertThat(g.getPlayers().get(0).getStack()).isEqualTo(stack0 + 15);
+        assertThat(g.getPlayers().get(1).getStack()).isEqualTo(stack1);
+        assertThat(g.getPot()).isZero();
+        assertThat(g.getCurrentBet()).isZero();
+        assertThat(g.getLastRaiseSize()).isEqualTo(10);
+        assertThat(g.getStatus()).isEqualTo(GameStatus.FINISHED);
+    }
+
+    @Test
+    void resolveShowdownThrowsWhenCommunityIncomplete() {
+        GameState g = newGame2P();
+        g.startHand(10, false, true);
+        while (g.getStatus() == GameStatus.IN_PROGRESS) {
+            int pi = g.getCurrentPlayer();
+            Player p = g.getPlayers().get(pi);
+            g.applyAction(pi, p.getContributed() < g.getCurrentBet()
+                    ? Action.of(ActionType.CALL, 0)
+                    : Action.of(ActionType.CHECK, 0));
+        }
+
+        assertThat(g.getStatus()).isEqualTo(GameStatus.SHOWDOWN);
+        assertThatThrownBy(g::resolveShowdown)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("community cards incomplete");
+    }
+
+    @Test
+    void currentHandOfIsEmptyOutsideHandOrForInvalidIndex() {
+        GameState waiting = GameState.newStandaloneGame(
+                List.of(new Player("p1", 100), new Player("p2", 100)), 0, 10, new Random(42), null);
+        assertThat(waiting.currentHandOf(0)).isEmpty();
+
+        GameState g = newGame2P();
+        g.startHand(10);
+        assertThat(g.currentHandOf(-1)).isEmpty();
+        assertThat(g.currentHandOf(2)).isEmpty();
+        assertThat(g.currentHandOf(0)).isPresent();
+    }
+
+    @Test
+    void currentHandOfIsEmptyForFoldedPlayer() {
+        GameState g = newGame3P();
+        g.startHand(10);
+        int folder = g.getCurrentPlayer();
+        g.applyAction(folder, Action.of(ActionType.FOLD, 0));
+
+        assertThat(g.getStatus()).isEqualTo(GameStatus.IN_PROGRESS);
+        assertThat(g.currentHandOf(folder)).isEmpty();
+    }
+
+    @Test
+    void legalActionsIsNullWhenHandIsNotInProgress() {
+        GameState g = newGame2P();
+        g.startHand(10);
+        finishHandByFoldingToWinner(g);
+
+        assertThat(g.legalActions()).isNull();
     }
 }
