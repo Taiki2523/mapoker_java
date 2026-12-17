@@ -22,7 +22,16 @@ type Callbacks = {
 export function useGameConnection(gameId: string, cb: Callbacks) {
   const [autoRefresh, setAutoRefresh] = useState(true)
   const stompClientRef = useRef<ReturnType<typeof createStompClient> | null>(null)
-  const [latestGame] = useState(createLatestFetch)
+  const [latestGames] = useState(() => new Map<string, ReturnType<typeof createLatestFetch>>())
+
+  const latestGameFor = (id: string) => {
+    let latestGame = latestGames.get(id)
+    if (!latestGame) {
+      latestGame = createLatestFetch()
+      latestGames.set(id, latestGame)
+    }
+    return latestGame
+  }
 
   const refreshGame = async (id = gameId) => {
     if (!id) return
@@ -40,7 +49,7 @@ export function useGameConnection(gameId: string, cb: Callbacks) {
           }
         } catch { /* ignore */ }
       }
-      const data = await latestGame.run(() => fetchGame(id, seat, cb.isSpectator))
+      const data = await latestGameFor(id).run(() => fetchGame(id, seat, cb.isSpectator))
       if (data && cb.acceptGame(data)) cb.setShowdown(data.last_showdown ?? null)
     } catch { /* ignore */ }
   }
@@ -56,6 +65,7 @@ export function useGameConnection(gameId: string, cb: Callbacks) {
 
   useEffect(() => {
     if (!autoRefresh || !gameId) return
+    const latestGame = latestGameFor(gameId)
     const client = createStompClient()
     stompClientRef.current = client
 
@@ -89,9 +99,10 @@ export function useGameConnection(gameId: string, cb: Callbacks) {
         cb.setRoster(mapMembers(payload.members as RoomMemberApi[]))
       })
       subscribeHoleCards(client, (payload) => {
-        if (payload.tableId !== gameId) return
+        if (!active || payload.tableId !== gameId) return
+        latestGame.pushed()
         cb.setGame((prev) => {
-          if (!prev) return prev
+          if (prev?.id !== gameId) return prev
           const players = prev.players.map((p, i) =>
             i === payload.seatIndex
               ? { ...p, hole: payload.hole, current_hand: payload.current_hand ?? null }
