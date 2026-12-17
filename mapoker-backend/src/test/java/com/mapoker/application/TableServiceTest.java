@@ -105,10 +105,10 @@ class TableServiceTest {
         var userTableHistoryService = new UserTableHistoryService(userTableHistoryRepo);
         var handHistoryService = new HandHistoryService(historyRepo, userTableHistoryService);
         var gameRead = new GameReadService(gameRepo);
-        var gameAction = new GameActionService(gameRepo, gameRead, handHistoryService, membershipProvider, queryProvider, publisherProvider);
-        gameLifecycle = new GameLifecycleService(gameRepo, gameRead, publisherProvider, gameAction);
-
         store = new TableStore();
+        var gameAction = new GameActionService(gameRepo, gameRead, handHistoryService, membershipProvider, queryProvider, publisherProvider, store);
+        gameLifecycle = new GameLifecycleService(gameRepo, gameRead, publisherProvider, gameAction, store);
+
         var eventPublisher = new TableEventPublisher(publisherProvider, gameRead);
         queryService = new TableQueryService(store, gameRead, () -> false);
         membershipService = new TableMembershipService(store, queryService, eventPublisher, gameLifecycle,
