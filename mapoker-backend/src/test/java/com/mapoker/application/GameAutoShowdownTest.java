@@ -269,9 +269,54 @@ class GameAutoShowdownTest {
         int before = failing.findActionsByGameId(id).size();
         doThrow(new IllegalStateException("db down")).when(failing).update(anyString(), any(GameState.class), anyList());
 
+        GameState stored = read.getGame(id);
+        List<Integer> stacksBefore = stacks(stored);
+        int potBefore = stored.getPot();
+        var streetBefore = stored.getStreet();
+        var lastActionBefore = stored.getLastAction();
+
         assertThatThrownBy(() -> action.applyAction(id, 1, ActionType.CHECK, 0))
                 .isInstanceOf(IllegalStateException.class);
 
         assertThat(failing.findActionsByGameId(id)).hasSize(before);
+        GameState after = read.getGame(id);
+        assertThat(after.getStatus()).isEqualTo(GameStatus.IN_PROGRESS);
+        assertThat(after.getStreet()).isEqualTo(streetBefore);
+        assertThat(stacks(after)).isEqualTo(stacksBefore);
+        assertThat(after.getPot()).isEqualTo(potBefore).isPositive();
+        assertThat(after.getLastShowdown()).isNull();
+        assertThat(after.getLastAction()).isEqualTo(lastActionBefore);
+        assertThat(after.getCurrentPlayer()).isEqualTo(1);
+        assertThat(historyRepo.findRecentByTableIds(List.of(id), 10)).isEmpty();
+    }
+
+    @Test
+    void readBeforeSaveCommitsDoesNotSeeResolution() {
+        InMemoryGameRepository spied = spy(new InMemoryGameRepository());
+        build(spied, null);
+        String id = newHand();
+        playUntilLastAction(id);
+        List<Integer> stacksBefore = stacks(read.getGame(id));
+        List<GameState> seenDuringSave = new ArrayList<>();
+        doAnswer(inv -> {
+            seenDuringSave.add(spied.findById(id).orElseThrow());
+            return inv.callRealMethod();
+        }).when(spied).update(anyString(), any(GameState.class), anyList());
+
+        GameState after = action.applyAction(id, 1, ActionType.CHECK, 0);
+
+        assertThat(after.getStatus()).isEqualTo(GameStatus.FINISHED);
+        assertThat(seenDuringSave).singleElement().satisfies(seen -> {
+            assertThat(seen.getStatus()).isEqualTo(GameStatus.IN_PROGRESS);
+            assertThat(seen.getLastShowdown()).isNull();
+            assertThat(stacks(seen)).isEqualTo(stacksBefore);
+        });
+        GameState committed = read.getGame(id);
+        assertThat(committed.getStatus()).isEqualTo(GameStatus.FINISHED);
+        assertThat(stacks(committed)).isEqualTo(stacks(after));
+    }
+
+    private static List<Integer> stacks(GameState s) {
+        return s.getPlayers().stream().map(p -> p.getStack()).toList();
     }
 }

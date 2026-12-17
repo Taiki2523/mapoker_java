@@ -91,6 +91,43 @@ public class GameState {
     }
 
     /**
+     * 可変な要素（プレイヤー、デッキ、ボード、行動済みフラグ、宣言）を複製したディープコピーを返す。
+     * 不変な値（{@link ShowdownResult}・{@link LastAction}・カード）は共有する。
+     *
+     * @return 元のインスタンスと状態を共有しない {@link GameState}
+     */
+    public GameState copy() {
+        GameState c = new GameState();
+        c.id = id;
+        c.players = players == null ? null : new ArrayList<>(players.stream().map(Player::new).toList());
+        c.deck = deck == null ? null : new ArrayList<>(deck);
+        c.deckPos = deckPos;
+        c.community = community == null ? null : new ArrayList<>(community);
+        c.pot = pot;
+        c.buttonIndex = buttonIndex;
+        c.smallBlindIdx = smallBlindIdx;
+        c.bigBlindIdx = bigBlindIdx;
+        c.currentPlayer = currentPlayer;
+        c.currentBet = currentBet;
+        c.lastRaiseSize = lastRaiseSize;
+        c.bigBlindSize = bigBlindSize;
+        c.street = street;
+        c.status = status;
+        c.acted = acted == null ? null : acted.clone();
+        c.oddChipRule = oddChipRule;
+        c.raiseOpen = raiseOpen;
+        c.lastShowdown = lastShowdown;
+        c.lastAction = lastAction;
+        c.foldWin = foldWin;
+        c.ante = ante;
+        c.straddleEnabled = straddleEnabled;
+        c.straddleIdx = straddleIdx;
+        c.nextHandStraddle = nextHandStraddle;
+        c.showdownDeclarations = new HashMap<>(showdownDeclarations);
+        return c;
+    }
+
+    /**
      * 新しいゲームインスタンスを生成する。プレイヤーリストはディープコピーされる。
      *
      * <p>このメソッドはデッキの生成とシャッフルのみを行い、ブラインド投下やカード配布は
