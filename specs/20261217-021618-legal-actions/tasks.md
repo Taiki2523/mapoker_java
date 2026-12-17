@@ -22,7 +22,7 @@ description: "合法手をサーバーが返すための実装タスク"
 - [X] T010 [P] [US1] `mapoker-frontend/src/types.ts` の `GameState` に、[API 契約](contracts/legal-actions.md)どおりの nullable な `legal_actions` と省略可能な操作キーを型付けする。
 - [X] T011 [US1] `mapoker-frontend/src/betting.ts` に合法手から額の範囲と `bet` / `raise` の送信種別を選ぶ純関数を実装する。現行のプリフロップ倍率とポット比を使い、FR-010 の範囲処理と全額プリセットを実装する（T009、T010 の後）。
 - [X] T012 [US1] `mapoker-frontend/src/App.tsx`、`mapoker-frontend/src/components/GameScreen/index.tsx`、`mapoker-frontend/src/components/GameScreen/OfflineGameScreen.tsx`、`mapoker-frontend/src/components/GameScreen/ActionPanel.tsx` で既存の独自計算を合法手に置き換える。手番・進行中・観戦の既存ガードに合法手の有無を加え、チェック時は画面でフォールドを無効化する。コール額を表示して `amount: 0` を送る。範囲がなければ額の選択を無効化し、手番開始時は最小額に設定し、表示・送信時には最新の範囲に収める（T008、T011 の後）。
-- [ ] T013 [US1] `specs/20261217-021618-legal-actions/quickstart.md` と US1 の受け入れシナリオに沿って両卓を確認する。`mapoker-frontend/src/App.tsx` と `mapoker-frontend/src/hooks/useGameConnection.ts` の既存の状態受理経路で、HTTP・共通配信の合法手が最新の状態に追随し、本人宛手札通知後も保持されることを確認する。既存の `mapoker-frontend/src/hooks/useGameConnection.test.ts` と `mapoker-frontend/src/hooks/useGameConnection.lastAction.test.ts` で古い取得の扱い、初回接続・再接続・吹き出しの回帰を確認する。
+- [x] T013 [US1] `specs/20261217-021618-legal-actions/quickstart.md` と US1 の受け入れシナリオに沿って両卓を確認する。`mapoker-frontend/src/App.tsx` と `mapoker-frontend/src/hooks/useGameConnection.ts` の既存の状態受理経路で、HTTP・共通配信の合法手が最新の状態に追随し、本人宛手札通知後も保持されることを確認する。既存の `mapoker-frontend/src/hooks/useGameConnection.test.ts` と `mapoker-frontend/src/hooks/useGameConnection.lastAction.test.ts` で古い取得の扱い、初回接続・再接続・吹き出しの回帰を確認する。
 
 ## Phase 4 — US2 API の応答だけで打てる手が分かる（P2）
 
@@ -44,7 +44,7 @@ description: "合法手をサーバーが返すための実装タスク"
 
 - [x] T014 [P] Claude 担当。`CLAUDE.md` の最小レイズを FR-006 に合わせ、最小レイズ幅 `max(BB, currentBet)` と raise-to 下限 `currentBet + max(BB, currentBet)` を区別する。
 - [X] T015 [P] `docs/designs/API.md` と `docs/designs/RULES.md` に合法手の契約、現行の `call` 入力と支払額、raise-to 下限、短いオールイン後の行動済み・未行動の扱いを反映する。
-- [ ] T016 `specs/20261217-021618-legal-actions/quickstart.md` に沿って Maven、Vitest、フロントのビルドと lint、curl、ブラウザを確認する。Claude が `harness/verify.sh` を実行し、失敗チェックと終了コードを記録する。
+- [x] T016 `specs/20261217-021618-legal-actions/quickstart.md` に沿って Maven、Vitest、フロントのビルドと lint、curl、ブラウザを確認する。Claude が `harness/verify.sh` を実行し、失敗チェックと終了コードを記録する。
 - [ ] T017 Claude が収束確認と利用者の確認を経て `docs/specs/table-play.md` に合法手・画面・FR-007 を反映する。現行のコール、開始時の自動進行、接続・吹き出しの規定を維持する。`AGENTS.md` の仕様ライフサイクルと `.agents/skills/spec-archive/SKILL.md` に従って Feature をアーカイブし、反映とアーカイブを含む最終差分で `harness/verify.sh` の成功と別セッションのレビューを確認する。
 
 ## 依存関係と実行順
