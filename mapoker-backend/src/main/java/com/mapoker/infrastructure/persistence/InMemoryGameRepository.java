@@ -14,6 +14,10 @@ import java.util.Optional;
 
 /**
  * Spring の {@code @Repository} としてローカル実行向けにゲーム状態をメモリ保持する実装です。
+ *
+ * <p>呼び出し側が変更中の {@link GameState} を保存済みの状態と共有しないよう、保存時と取得時に
+ * ディープコピーする。更新が {@code update} で確定するまで他の読み取りには見えず、保存に失敗した
+ * 場合は保存済みの状態がそのまま残る（PostgreSQL 実装のトランザクションと同じ見え方）。
  */
 @Repository
 @Profile("local")
@@ -29,9 +33,9 @@ public class InMemoryGameRepository implements GameRepository {
      * @param state 保存するゲーム状態
      */
     @Override
-    public void create(String id, GameState state) {
+    public synchronized void create(String id, GameState state) {
         state.setId(id);
-        games.put(id, state);
+        games.put(id, state.copy());
         actions.put(id, new ArrayList<>());
     }
 
@@ -43,9 +47,9 @@ public class InMemoryGameRepository implements GameRepository {
      * @param action 追加するアクション履歴
      */
     @Override
-    public void update(String id, GameState state, ActionRecord action) {
+    public synchronized void update(String id, GameState state, ActionRecord action) {
         state.setId(id);
-        games.put(id, state);
+        games.put(id, state.copy());
         actions.computeIfAbsent(id, k -> new ArrayList<>()).add(action);
     }
 
@@ -57,9 +61,9 @@ public class InMemoryGameRepository implements GameRepository {
      * @param newActions 追加するアクション履歴
      */
     @Override
-    public void update(String id, GameState state, List<ActionRecord> newActions) {
+    public synchronized void update(String id, GameState state, List<ActionRecord> newActions) {
         state.setId(id);
-        games.put(id, state);
+        games.put(id, state.copy());
         actions.computeIfAbsent(id, k -> new ArrayList<>()).addAll(newActions);
     }
 
@@ -70,9 +74,9 @@ public class InMemoryGameRepository implements GameRepository {
      * @param state 更新後のゲーム状態
      */
     @Override
-    public void update(String id, GameState state) {
+    public synchronized void update(String id, GameState state) {
         state.setId(id);
-        games.put(id, state);
+        games.put(id, state.copy());
     }
 
     /**
@@ -82,8 +86,8 @@ public class InMemoryGameRepository implements GameRepository {
      * @return 見つかったゲーム状態
      */
     @Override
-    public Optional<GameState> findById(String id) {
-        return Optional.ofNullable(games.get(id));
+    public synchronized Optional<GameState> findById(String id) {
+        return Optional.ofNullable(games.get(id)).map(GameState::copy);
     }
 
     /**
@@ -92,8 +96,8 @@ public class InMemoryGameRepository implements GameRepository {
      * @return ゲーム状態一覧
      */
     @Override
-    public List<GameState> findAll() {
-        return new ArrayList<>(games.values());
+    public synchronized List<GameState> findAll() {
+        return new ArrayList<>(games.values().stream().map(GameState::copy).toList());
     }
 
     /**
@@ -103,12 +107,12 @@ public class InMemoryGameRepository implements GameRepository {
      * @return アクション履歴一覧
      */
     @Override
-    public void appendAction(String id, ActionRecord action) {
+    public synchronized void appendAction(String id, ActionRecord action) {
         actions.computeIfAbsent(id, k -> new ArrayList<>()).add(action);
     }
 
     @Override
-    public List<ActionRecord> findActionsByGameId(String gameId) {
-        return actions.getOrDefault(gameId, List.of());
+    public synchronized List<ActionRecord> findActionsByGameId(String gameId) {
+        return new ArrayList<>(actions.getOrDefault(gameId, List.of()));
     }
 }

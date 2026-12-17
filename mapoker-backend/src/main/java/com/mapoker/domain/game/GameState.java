@@ -10,11 +10,14 @@ import com.mapoker.domain.hand.HandRank;
 import com.mapoker.domain.hand.HandValue;
 import com.mapoker.domain.rules.Action;
 import com.mapoker.domain.rules.ActionValidator;
+import com.mapoker.domain.rules.LegalActions;
 import com.mapoker.domain.rules.PlayerState;
 import com.mapoker.domain.rules.Street;
 import com.mapoker.domain.rules.TableState;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -41,7 +44,8 @@ import java.util.Set;
  * <h2>制約</h2>
  * <ul>
  *   <li>{@code bet}/{@code raise} の {@code amount} は増分ではなく合計額（raise-to total）</li>
- *   <li>最小レイズ = {@code max(bigBlind, lastRaiseSize)}。サブミニオールインは許容するが
+ *   <li>最小レイズ幅は {@code max(bigBlind, currentBet)}、raise-to 下限は
+ *       {@code currentBet + max(bigBlind, currentBet)}。サブミニオールインは許容するが
  *       {@code raiseOpen=false} にしてベッティングを再オープンしない</li>
  *   <li>奇数チップの端数配分は {@link OddChipRule} で制御する</li>
  * </ul>
@@ -67,6 +71,7 @@ public class GameState {
     private OddChipRule oddChipRule;
     private boolean raiseOpen;
     private ShowdownResult lastShowdown;
+    private LastAction lastAction;
     private boolean foldWin = false;
     private int ante = 0;
     private boolean straddleEnabled = false;
@@ -85,6 +90,43 @@ public class GameState {
      */
     public static GameState empty() {
         return new GameState();
+    }
+
+    /**
+     * 可変な要素（プレイヤー、デッキ、ボード、行動済みフラグ、宣言）を複製したディープコピーを返す。
+     * 不変な値（{@link ShowdownResult}・{@link LastAction}・カード）は共有する。
+     *
+     * @return 元のインスタンスと状態を共有しない {@link GameState}
+     */
+    public GameState copy() {
+        GameState c = new GameState();
+        c.id = id;
+        c.players = players == null ? null : new ArrayList<>(players.stream().map(Player::new).toList());
+        c.deck = deck == null ? null : new ArrayList<>(deck);
+        c.deckPos = deckPos;
+        c.community = community == null ? null : new ArrayList<>(community);
+        c.pot = pot;
+        c.buttonIndex = buttonIndex;
+        c.smallBlindIdx = smallBlindIdx;
+        c.bigBlindIdx = bigBlindIdx;
+        c.currentPlayer = currentPlayer;
+        c.currentBet = currentBet;
+        c.lastRaiseSize = lastRaiseSize;
+        c.bigBlindSize = bigBlindSize;
+        c.street = street;
+        c.status = status;
+        c.acted = acted == null ? null : acted.clone();
+        c.oddChipRule = oddChipRule;
+        c.raiseOpen = raiseOpen;
+        c.lastShowdown = lastShowdown;
+        c.lastAction = lastAction;
+        c.foldWin = foldWin;
+        c.ante = ante;
+        c.straddleEnabled = straddleEnabled;
+        c.straddleIdx = straddleIdx;
+        c.nextHandStraddle = nextHandStraddle;
+        c.showdownDeclarations = new HashMap<>(showdownDeclarations);
+        return c;
     }
 
     /**
@@ -162,6 +204,22 @@ public class GameState {
         return g;
     }
 
+    /** API で作成する単体ゲームを、最初のハンドを待つ状態で初期化する。 */
+    public static GameState newStandaloneGame(
+            List<Player> players, int buttonIndex, int bigBlind, Random rng, OddChipRule oddChipRule) {
+        GameState game = newGame(players, buttonIndex, bigBlind, rng, oddChipRule);
+        game.status = GameStatus.FINISHED;
+        game.smallBlindIdx = -1;
+        game.bigBlindIdx = -1;
+        game.currentPlayer = -1;
+        return game;
+    }
+
+    private boolean isWaitingForFirstHand() {
+        // The persisted blind index is unset until the first hand posts blinds.
+        return status == GameStatus.FINISHED && smallBlindIdx == -1;
+    }
+
     /**
      * 新しいハンドを開始する（ストラドルなし）。
      *
@@ -196,9 +254,14 @@ public class GameState {
     public void startHand(int bigBlind, boolean doStraddle, boolean skipCardDeal) {
         if (status == GameStatus.SHOWDOWN)
             throw new IllegalStateException("cannot start hand: showdown not resolved");
+        boolean firstHand = isWaitingForFirstHand();
+        if (countPlayersWithChips() < PokerConstants.MIN_PLAYERS)
+            throw new IllegalStateException("not enough players with chips");
+
         status = GameStatus.IN_PROGRESS;
         foldWin = false;
         lastShowdown = null;
+        lastAction = null;
         showdownDeclarations.clear();
         community.clear();
         deckPos = 0;
@@ -226,12 +289,13 @@ public class GameState {
                 activePlayers++;
             }
         }
-        if (activePlayers < PokerConstants.MIN_PLAYERS)
-            throw new IllegalStateException("not enough players with chips");
+        if (!firstHand || players.get(buttonIndex).isFolded()) {
+            buttonIndex = nextActive(buttonIndex);
+        }
 
-        buttonIndex = nextActive(buttonIndex);
-
-        if (!skipCardDeal) {
+        if (skipCardDeal) {
+            deck = null;
+        } else if (!firstHand || deck == null) {
             deck = Deck.newDeck();
             Deck.shuffle(deck, null);
         }
@@ -290,6 +354,27 @@ public class GameState {
         }
 
         currentPlayer = firstToAct();
+        if (bettingClosedByAllIn()) {
+            runOutBoard();
+        }
+    }
+
+    /** 行動可能なプレイヤーがいないか、残る 1 人が現在のベット額を満たしている。 */
+    public boolean bettingClosedByAllIn() {
+        Player actor = null;
+        for (Player p : players) {
+            if (p.isFolded() || p.isAllIn() || p.isSittingOut()) continue;
+            if (actor != null) return false;
+            actor = p;
+        }
+        return actor == null || actor.getContributed() >= currentBet;
+    }
+
+    private void runOutBoard() {
+        while (street != Street.RIVER) {
+            advanceStreet();
+        }
+        status = GameStatus.SHOWDOWN;
     }
 
     /**
@@ -345,18 +430,33 @@ public class GameState {
         return result;
     }
 
-    public void applyAction(int playerIndex, Action action) {
+    public LegalActions legalActions() {
+        if (status != GameStatus.IN_PROGRESS || currentPlayer < 0 || currentPlayer >= players.size()) {
+            return null;
+        }
+        return LegalActions.from(tableState(), playerState(currentPlayer));
+    }
+
+    private TableState tableState() {
+        return new TableState(street, bigBlindSize, currentBet, lastRaiseSize, raiseOpen);
+    }
+
+    private PlayerState playerState(int playerIndex) {
+        Player player = players.get(playerIndex);
+        return new PlayerState(player.getStack(), player.getContributed(),
+                player.isFolded(), player.isAllIn(), acted[playerIndex]);
+    }
+
+    public Action applyAction(int playerIndex, Action action) {
         if (status != GameStatus.IN_PROGRESS)
             throw new IllegalStateException("game not in progress");
         if (playerIndex != currentPlayer)
             throw new IllegalStateException("not current player");
 
         Player p = players.get(playerIndex);
-        TableState table = new TableState(street, bigBlindSize, currentBet, lastRaiseSize, raiseOpen);
-        PlayerState playerState = new PlayerState(
-                p.getStack(), p.getContributed(), p.isFolded(), p.isAllIn(), acted[playerIndex]);
-        ActionValidator.validate(table, playerState, action);
+        ActionValidator.validate(tableState(), playerState(playerIndex), action);
 
+        int previousContribution = p.getContributed();
         switch (action.type()) {
             case FOLD -> {
                 players.get(playerIndex).setFolded(true);
@@ -364,11 +464,8 @@ public class GameState {
             }
             case CHECK -> acted[playerIndex] = true;
             case CALL -> {
-                int target = action.amount();
-                if (target == 0) {
-                    target = Math.min(currentBet, p.getContributed() + p.getStack());
-                }
-                commitBet(playerIndex, target);
+                // 金額指定（追加で払う額）は検証済みのため、自動コールと同じ合計拠出額にする
+                commitBet(playerIndex, Math.min(currentBet, p.getContributed() + p.getStack()));
                 acted[playerIndex] = true;
             }
             case BET -> {
@@ -393,7 +490,7 @@ public class GameState {
                     int raiseSize = target - currentBet;
                     int previousBet = currentBet;
                     currentBet = target;
-                    if (raiseSize >= minRaiseSize(bigBlindSize, previousBet)) {
+                    if (raiseSize >= ActionValidator.minRaiseSize(bigBlindSize, previousBet)) {
                         lastRaiseSize = raiseSize;
                         raiseOpen = true;
                         resetActedExcept(playerIndex);
@@ -407,6 +504,13 @@ public class GameState {
             }
         }
 
+        int amount = switch (action.type()) {
+            case CALL -> p.getContributed() - previousContribution;
+            case BET, RAISE, ALL_IN -> p.getContributed();
+            default -> 0;
+        };
+        Action applied = Action.of(action.type(), amount);
+
         // If only 1 non-folded player remains, auto-resolve
         if (remainingActive() <= 1) {
             List<Integer> winners = remainingIndexes();
@@ -415,27 +519,24 @@ public class GameState {
             lastShowdown = result;
             foldWin = true;
             applyPayouts(payouts);
-            return;
+            return applied;
         }
 
         if (isBettingRoundComplete()) {
             if (activeCount() <= 1) {
-                // all players are all-in, run out the board
-                while (street != Street.RIVER) {
-                    advanceStreet();
-                }
-                status = GameStatus.SHOWDOWN;
-                return;
+                runOutBoard();
+                return applied;
             }
             if (street == Street.RIVER) {
                 status = GameStatus.SHOWDOWN;
-                return;
+                return applied;
             }
             advanceStreet();
-            return;
+            return applied;
         }
 
         currentPlayer = nextToAct(currentPlayer);
+        return applied;
     }
 
     public ShowdownResult resolveShowdown() {
@@ -487,6 +588,21 @@ public class GameState {
 
     public boolean canStartHand() {
         return countPlayersWithChips() >= PokerConstants.MIN_PLAYERS;
+    }
+
+    /**
+     * 席が進行中のハンド（ショーダウン待ちを含む）に参加しているかを返す。
+     * スタックが 0、フォールド済み、そのハンド全体の拠出額が 0 の席は参加していないとみなす。
+     */
+    public boolean isSeatInActiveHand(int seatIndex) {
+        boolean handActive = (status == GameStatus.IN_PROGRESS && pot > 0) || status == GameStatus.SHOWDOWN;
+        if (!handActive) {
+            return false;
+        }
+        Player player = players.get(seatIndex);
+        boolean bustedOutsideHand = player.getStack() == 0 && player.isFolded()
+                && player.getContributed() == 0 && player.getTotalContrib() == 0;
+        return !bustedOutsideHand;
     }
 
     // ---- private helpers ----
@@ -628,7 +744,8 @@ public class GameState {
      */
     public int computeNextUtgIdx() {
         if (countPlayersWithChips() <= 2) return -1;
-        int nextButton = nextActiveByStack(buttonIndex);
+        int nextButton = isWaitingForFirstHand() && players.get(buttonIndex).getStack() > 0
+                ? buttonIndex : nextActiveByStack(buttonIndex);
         int nextSB = nextActiveByStack(nextButton);
         int nextBB = nextActiveByStack(nextSB);
         return nextActiveByStack(nextBB);
@@ -742,7 +859,7 @@ public class GameState {
             if (tc > 0) entries.add(new Entry(i, tc));
         }
         if (entries.isEmpty()) return List.of();
-        entries.sort(java.util.Comparator.comparingInt(Entry::contrib));
+        entries.sort(Comparator.comparingInt(Entry::contrib));
 
         List<SidePot> pots = new ArrayList<>();
         List<Entry> remaining = new ArrayList<>(entries);
@@ -772,14 +889,18 @@ public class GameState {
         return out;
     }
 
+    // 端数はポットの勝者に 1 チップずつ配る。順番は low_index なら席番号の昇順、button_left ならボタンの左から時計回り。
+    // winners はサイドポット構築の都合で拠出額順に並んでいるため、必ず並べ直す。
     private void distributeRemainder(int[] payouts, List<Integer> winners, int rem) {
         if (rem <= 0) return;
+        List<Integer> order;
         if (oddChipRule == OddChipRule.BUTTON_LEFT) {
-            List<Integer> order = orderByButtonLeft(winners);
-            for (int i = 0; i < rem; i++) payouts[order.get(i % order.size())]++;
+            order = orderByButtonLeft(winners);
         } else {
-            for (int i = 0; i < rem; i++) payouts[winners.get(i % winners.size())]++;
+            order = new ArrayList<>(winners);
+            Collections.sort(order);
         }
+        for (int i = 0; i < rem; i++) payouts[order.get(i % order.size())]++;
     }
 
     private List<Integer> orderByButtonLeft(List<Integer> winners) {
@@ -791,10 +912,6 @@ public class GameState {
             if (set.contains(idx)) out.add(idx);
         }
         return out;
-    }
-
-    private static int minRaiseSize(int bigBlind, int lastRaise) {
-        return Math.max(bigBlind, lastRaise);
     }
 
     // ---- getters ----
@@ -842,6 +959,10 @@ public class GameState {
     public OddChipRule getOddChipRule() { return oddChipRule; }
     public boolean isRaiseOpen() { return raiseOpen; }
     public boolean isFoldWin() { return foldWin; }
+    public LastAction getLastAction() { return lastAction; }
+
+    public void setLastAction(LastAction lastAction) { this.lastAction = lastAction; }
+
     public ShowdownResult getLastShowdown() { return lastShowdown; }
     public void setStatus(GameStatus status) { this.status = status; }
     public void setPlayers(List<Player> players) { this.players = players; }

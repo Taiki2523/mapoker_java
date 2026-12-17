@@ -26,6 +26,7 @@ while IFS= read -r command || [ -n "$command" ]; do
     count=$((count + 1))
     if sh -ec "$command" </dev/null >"$log" 2>&1; then
         echo "check $count PASS (0)"
+        grep '^WARN' "$log" | sed 's/^/    /' || true
     else
         code=$?
         printf 'check %s FAIL (%s): %s\n' "$count" "$code" "$command" >&2

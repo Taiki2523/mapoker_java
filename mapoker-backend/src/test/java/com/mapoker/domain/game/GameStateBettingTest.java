@@ -145,6 +145,44 @@ class GameStateBettingTest {
     }
 
     @Test
+    void unactedPlayerCanRaiseAfterShortAllInAndReopenBetting() {
+        GameState g = afterShortAllIn();
+
+        g.applyAction(0, Action.of(ActionType.RAISE, 50));
+
+        assertThat(g.isRaiseOpen()).isTrue();
+        assertThat(g.getCurrentPlayer()).isEqualTo(1);
+        g.applyAction(1, Action.of(ActionType.RAISE, 100));
+        assertThat(g.getCurrentBet()).isEqualTo(100);
+    }
+
+    @Test
+    void previousBettorCannotRaiseAfterShortAllInAndCall() {
+        GameState g = afterShortAllIn();
+        g.applyAction(0, Action.of(ActionType.CALL, 0));
+
+        assertThat(g.getCurrentPlayer()).isEqualTo(1);
+        assertThatThrownBy(() -> g.applyAction(1, Action.of(ActionType.RAISE, 50)))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("cannot raise: betting not reopened");
+    }
+
+    private static GameState afterShortAllIn() {
+        GameState g = GameState.newGame(
+                List.of(new Player("C", 210), new Player("A", 210), new Player("B", 35)),
+                2, 10, new Random(1), OddChipRule.LOW_INDEX);
+        g.startHand(10);
+        g.applyAction(0, Action.of(ActionType.CALL, 0));
+        g.applyAction(1, Action.of(ActionType.CALL, 0));
+        g.applyAction(2, Action.of(ActionType.CHECK, 0));
+        g.applyAction(1, Action.of(ActionType.BET, 20));
+        g.applyAction(2, Action.of(ActionType.ALL_IN, 0));
+        assertThat(g.isRaiseOpen()).isFalse();
+        assertThat(g.getCurrentBet()).isEqualTo(25);
+        return g;
+    }
+
+    @Test
     void fullRaiseReopensAndLetsPreviousActorRaise() {
         GameState g = game3P();
         g.startHand(10);
@@ -249,5 +287,38 @@ class GameStateBettingTest {
     void canStartHandReturnsTrueWithTwoChipHolders() {
         GameState g = game2P(100, 100);
         assertThat(g.canStartHand()).isTrue();
+    }
+
+    // -----------------------------------------------------------------------
+    // call：金額指定は追加で払う額
+    // -----------------------------------------------------------------------
+
+    @Test
+    void explicitCallAddsAmountToExistingContribution() {
+        GameState g = game2P(100, 100);
+        g.startHand(10);
+        int smallBlind = g.getCurrentPlayer();
+
+        g.applyAction(smallBlind, Action.of(ActionType.CALL, 5));
+
+        Player p = g.getPlayers().get(smallBlind);
+        assertThat(p.getContributed()).isEqualTo(10);
+        assertThat(p.getStack()).isEqualTo(90);
+        assertThat(p.isAllIn()).isFalse();
+        assertThat(g.getPot()).isEqualTo(20);
+    }
+
+    @Test
+    void explicitShortCallPutsPlayerAllIn() {
+        GameState g = game2P(30, 100);
+        g.startHand(10);
+        g.applyAction(1, Action.of(ActionType.RAISE, 60));
+
+        g.applyAction(0, Action.of(ActionType.CALL, 20));
+
+        Player p = g.getPlayers().get(0);
+        assertThat(p.getStack()).isZero();
+        assertThat(p.isAllIn()).isTrue();
+        assertThat(g.getPot()).isEqualTo(90);
     }
 }

@@ -22,7 +22,7 @@ public final class ActionValidator {
         if (action.amount() < 0) throw new IllegalArgumentException("amount must be non-negative");
 
         int toCall = currentToCall(table, player);
-        int maxRaise = player.contributed() + player.stack();
+        int cap = player.contributed() + player.stack();
 
         switch (action.type()) {
             case FOLD -> {}
@@ -42,36 +42,36 @@ public final class ActionValidator {
                     throw new IllegalArgumentException("cannot bet: bet already exists");
                 if (action.amount() < table.bigBlind())
                     throw new IllegalArgumentException("bet must be at least big blind (" + table.bigBlind() + ")");
-                if (action.amount() > player.stack())
+                if (action.amount() > cap)
                     throw new IllegalArgumentException("bet exceeds stack");
             }
             case RAISE -> {
                 if (table.currentBet() == 0)
                     throw new IllegalArgumentException("cannot raise: no bet to raise");
-                if (!table.raiseOpen())
+                if (!table.raiseOpen() && player.hasActed())
                     throw new IllegalArgumentException("cannot raise: betting not reopened");
                 if (action.amount() <= table.currentBet())
                     throw new IllegalArgumentException("raise must be above current bet (" + table.currentBet() + ")");
                 int raiseSize = action.amount() - table.currentBet();
-                int minRaise = minRaiseSize(table);
+                int minRaise = minRaiseSize(table.bigBlind(), table.currentBet());
                 if (raiseSize < minRaise)
                     throw new IllegalArgumentException("raise size must be at least " + minRaise);
-                if (action.amount() > maxRaise)
+                if (action.amount() > cap)
                     throw new IllegalArgumentException("raise exceeds stack");
             }
             case ALL_IN -> {
-                if (maxRaise > table.currentBet() && !table.raiseOpen() && player.hasActed())
+                if (cap > table.currentBet() && !table.raiseOpen() && player.hasActed())
                     throw new IllegalArgumentException("cannot all-in: betting not reopened");
             }
             default -> throw new IllegalArgumentException("unknown action type");
         }
     }
 
-    private static int minRaiseSize(TableState table) {
-        return Math.max(table.currentBet(), table.bigBlind());
+    public static int minRaiseSize(int bigBlind, int currentBet) {
+        return Math.max(bigBlind, currentBet);
     }
 
-    private static int currentToCall(TableState table, PlayerState player) {
+    static int currentToCall(TableState table, PlayerState player) {
         int toCall = table.currentBet() - player.contributed();
         return Math.max(toCall, 0);
     }

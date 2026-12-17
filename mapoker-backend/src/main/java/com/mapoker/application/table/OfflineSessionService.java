@@ -63,6 +63,11 @@ public class OfflineSessionService {
                 throw new IllegalArgumentException("seat " + seatIndex + " is already taken");
             }
 
+            // 進行中のハンドに参加している席へのチップ追加は、ハンドの状態を変えるため拒否する
+            if (buyIn > 0 && gameRead.getGame(table.gameId()).isSeatInActiveHand(seatIndex)) {
+                throw new IllegalStateException("cannot add chips to a seat in the active hand");
+            }
+
             boolean isRebuy = members.stream()
                     .anyMatch(m -> m.name().equals(name) && m.seatIndex() == seatIndex);
 

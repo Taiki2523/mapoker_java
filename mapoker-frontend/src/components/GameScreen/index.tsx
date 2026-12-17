@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { BetPreset, GameState, Player, RoomMember, Showdown, PayoutLine, Table } from '../../types'
+import type { GameState, LastAction, Player, RoomMember, Showdown, PayoutLine, Table } from '../../types'
 import { TopBar } from './TopBar'
 import { TableArea } from './TableArea'
 import { ActionPanel } from './ActionPanel'
@@ -12,6 +12,7 @@ const STACK_MODE_KEY = 'mapoker_stack_mode'
 
 type Props = {
   game: GameState
+  bubbleActions: LastAction[]
   showdown: Showdown | null
   isShowdown: boolean
   mySeat: number | null
@@ -20,16 +21,12 @@ type Props = {
   roster: RoomMember[]
   autoRefresh: boolean
   setAutoRefresh: (v: boolean) => void
-  actionAmount: number
-  setActionAmount: (n: number) => void
   loading: boolean
+  actionAmount: number
+  setActionAmount: (amount: number) => void
   error: string
   inviteCopied: boolean
   leavePending: boolean
-  toCall: number
-  minRaise: number
-  maxBet: number
-  betPresets: BetPreset[]
   myHandName: string | null
   currentPlayer: Player | null
   canAct: boolean
@@ -51,12 +48,11 @@ type Props = {
 }
 
 export function GameScreen({
-  game, showdown, isShowdown,
+  game, bubbleActions, showdown, isShowdown,
   mySeat, mySeatIndex,
   isSpectator, roster, autoRefresh, setAutoRefresh,
   actionAmount, setActionAmount, loading, error,
   inviteCopied, leavePending,
-  toCall, minRaise, maxBet, betPresets,
   myHandName, currentPlayer, canAct,
   winnerNames, payoutLines, displayName,
   onCopyInvite, onOpenMyPage, onLeaveRoom,
@@ -86,15 +82,11 @@ export function GameScreen({
         autoRefresh={autoRefresh}
         setAutoRefresh={setAutoRefresh}
         loading={loading}
+        actionAmount={actionAmount}
+        setActionAmount={setActionAmount}
         error={error}
         inviteCopied={inviteCopied}
         leavePending={leavePending}
-        toCall={toCall}
-        minRaise={minRaise}
-        maxBet={maxBet}
-        betPresets={betPresets}
-        actionAmount={actionAmount}
-        setActionAmount={setActionAmount}
         canAct={canAct}
         winnerNames={winnerNames}
         displayName={displayName}
@@ -132,7 +124,9 @@ export function GameScreen({
         inviteCode={table?.game_type === 'offline' ? (table.invite_code ?? null) : null}
       />
       <TableArea
+        key={game.id}
         game={game}
+        bubbleActions={bubbleActions}
         showdown={showdown}
         isShowdown={isShowdown}
         mySeat={mySeat}
@@ -149,10 +143,6 @@ export function GameScreen({
         mySeatIndex={mySeat}
         canAct={canAct}
         loading={loading}
-        toCall={toCall}
-        minRaise={minRaise}
-        maxBet={maxBet}
-        betPresets={betPresets}
         actionAmount={actionAmount}
         setActionAmount={setActionAmount}
         myHandName={myHandName}

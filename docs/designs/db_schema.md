@@ -58,6 +58,7 @@ CREATE TABLE games (
   raise_open      BOOLEAN      NOT NULL,
   fold_win        BOOLEAN      NOT NULL DEFAULT FALSE,  -- フォールドによる勝利か
   last_showdown   JSONB,
+  last_action     JSONB,                                -- V18 追加: 直近のプレイヤー行動（ハンド開始で NULL）
   ante            INT          NOT NULL DEFAULT 0,      -- V12 追加: ハンドごとのアンティ額
   straddle_enabled BOOLEAN     NOT NULL DEFAULT FALSE,  -- V14 追加: ストラドル有効フラグ
   next_hand_straddle BOOLEAN   NOT NULL DEFAULT FALSE,  -- V15 追加: 次ハンドのストラドル意思（startHand後リセット）
@@ -295,3 +296,4 @@ CREATE TABLE tables (
 | V15 | `V15__add_next_hand_straddle.sql` | games に `next_hand_straddle` カラム追加（ストラドル意思の永続化） |
 | V16 | `V16__offline_mode.sql` | players に `offline_buy_in` / `offline_cash_out` / `cashout_at` 追加、tables の `game_type` に `offline` チェック制約追加 |
 | V17 | `V17__add_showdown_declarations.sql` | games に `showdown_declarations` (JSONB) 追加（オフラインショーダウン宣言状態） |
+| V18 | `V18__add_last_action.sql` | games に `last_action` (JSONB、NULL 可) 追加 |

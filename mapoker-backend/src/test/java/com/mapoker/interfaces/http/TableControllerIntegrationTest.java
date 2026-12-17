@@ -40,6 +40,131 @@ class TableControllerIntegrationTest {
     private UserRepository userRepository;
 
     @Test
+    void legalActionsDriveAHandAndOutOfRangeRaisesLeaveStateUnchanged() throws Exception {
+        var created = mockMvc.perform(post("/v1/games")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"players":[{"id":"sb","stack":1000},{"id":"bb","stack":1000}],
+                                 "button_index":0,"big_blind":100,"seed":42}
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse();
+        var initial = objectMapper.readTree(created.getContentAsString());
+        assertThat(initial.get("legal_actions").isNull()).isTrue();
+        String id = initial.get("id").asText();
+
+        mockMvc.perform(post("/v1/games/{id}/start", id)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"big_blind\":100}"))
+                .andExpect(status().isOk());
+        var before = readGame(id);
+        var raise = before.get("legal_actions").get("raise");
+        int actor = before.get("current_player").asInt();
+        for (int amount : new int[] {raise.get("min").asInt() - 1, raise.get("max").asInt() + 1}) {
+            mockMvc.perform(post("/v1/games/{id}/actions", id)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(actionBody(actor, "raise", amount)))
+                    .andExpect(status().isBadRequest());
+            assertThat(readGame(id)).isEqualTo(before);
+        }
+
+        var game = before;
+        for (int i = 0; i < 8; i++) {
+            var legal = game.get("legal_actions");
+            boolean check = legal.has("check");
+            var response = mockMvc.perform(post("/v1/games/{id}/actions", id)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(actionBody(game.get("current_player").asInt(), check ? "check" : "call",
+                                    check ? 0 : legal.get("call").get("amount").asInt())))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse();
+            game = readGame(id);
+            assertThat(game.get("legal_actions")).isEqualTo(
+                    objectMapper.readTree(response.getContentAsString()).get("legal_actions"));
+        }
+        assertThat(game.get("status").asText()).isEqualTo("finished");
+        assertThat(game.get("legal_actions").isNull()).isTrue();
+    }
+
+    private JsonNode readGame(String id) throws Exception {
+        var response = mockMvc.perform(get("/v1/games/{id}", id))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        return objectMapper.readTree(response.getContentAsString());
+    }
+
+    private static String actionBody(int playerIndex, String type, int amount) {
+        return """
+                {"player_index":%d,"action":{"type":"%s","amount":%d}}
+                """.formatted(playerIndex, type, amount);
+    }
+
+    @Test
+    void standaloneGameDealsOnStartAndMovesTheButtonOnTheNextHand() throws Exception {
+        var created = mockMvc.perform(post("/v1/games")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"players":[{"id":"p1","stack":100},{"id":"p2","stack":100}],
+                                 "button_index":0,"big_blind":10,"seed":42}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("finished"))
+                .andExpect(jsonPath("$.button_index").value(0))
+                .andExpect(jsonPath("$.can_start_hand").value(true))
+                .andExpect(jsonPath("$.pot_total").value(0))
+                .andExpect(jsonPath("$.players[0].hole").doesNotExist())
+                .andReturn().getResponse();
+        String id = objectMapper.readTree(created.getContentAsString()).get("id").asText();
+
+        mockMvc.perform(post("/v1/games/{id}/showdown", id))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("invalid_action"));
+        mockMvc.perform(post("/v1/games/{id}/actions", id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"player_index":0,"action":{"type":"fold","amount":0}}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("invalid_action"));
+
+        mockMvc.perform(post("/v1/games/{id}/start", id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"big_blind":10}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("in_progress"))
+                .andExpect(jsonPath("$.button_index").value(0))
+                .andExpect(jsonPath("$.small_blind_idx").value(0))
+                .andExpect(jsonPath("$.big_blind_idx").value(1))
+                .andExpect(jsonPath("$.pot_total").value(15))
+                .andExpect(jsonPath("$.players[0].stack").value(95))
+                .andExpect(jsonPath("$.players[1].stack").value(90));
+
+        for (int seat = 0; seat < 2; seat++) {
+            mockMvc.perform(get("/v1/games/{id}", id).param("viewer_index", String.valueOf(seat)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.players[" + seat + "].hole.length()").value(2))
+                    .andExpect(jsonPath("$.players[" + seat + "].hole[0]").isNotEmpty())
+                    .andExpect(jsonPath("$.players[" + seat + "].hole[1]").isNotEmpty());
+        }
+
+        mockMvc.perform(post("/v1/games/{id}/actions", id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"player_index":0,"action":{"type":"fold","amount":0}}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("finished"));
+
+        mockMvc.perform(post("/v1/games/{id}/start", id)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"big_blind":10}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.button_index").value(1));
+    }
+
+    @Test
     void createJoinAndListTableMembers() throws Exception {
         String createBody = """
                 {
@@ -340,7 +465,7 @@ class TableControllerIntegrationTest {
         mockMvc.perform(post("/v1/tables/{id}/leave", tableId)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"seat_index":%d}
+                                {"name":"alice","seat_index":%d}
                                 """.formatted(seatIndex)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.members").isEmpty());

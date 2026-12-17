@@ -91,7 +91,7 @@ Source roots:
 - **Transactional writes.** Updating `games`/`players` and inserting into `actions` must happen in a single transaction. See `docs/designs/db_schema.md`.
 - **Explicit SQL.** Use `JdbcTemplate` / Spring JDBC — no ORM. JSON columns serialized/deserialized with Jackson.
 - **`bet`/`raise` amount is raise-to total** (not the increment). `call` with `amount=0` is auto-call.
-- **Minimum raise** = `max(big blind, last raise size)`. Sub-min all-in is allowed but does not reopen betting (`raiseOpen=false`).
+- **Minimum raise increment** = `max(big blind, current bet)`, so the minimum raise-to is `current bet + max(big blind, current bet)`. Sub-min all-in is allowed but does not reopen betting (`raiseOpen=false`): players who already acted cannot raise, players who have not can. The current player's legal actions are returned as `legal_actions`.
 - **Odd chip rule** is configurable per game (`low_index` default, `button_left` optional).
 - **Hole card visibility**: show only to the owning player during a hand; reveal all at showdown. Visibility enforcement belongs in the HTTP layer, not the domain.
 - **Auth**: Google ID token verification in infrastructure layer. `SPRING_PROFILES_ACTIVE=local` disables auth for development.
@@ -227,7 +227,7 @@ When porting logic, read the Go source at `/home/taiki/projects/mapoker/internal
 
 - 実装と文書作業: `codex exec -s workspace-write -o <結果ファイル> - < <依頼ファイル> > <ログ> 2>&1`
 - 調査: `codex exec -s read-only -o <結果ファイル> - < <依頼ファイル> > <ログ> 2>&1`（Web 調査は `-c 'web_search="live"'` を加える）
-- レビュー: `codex exec review --base origin/main -c 'sandbox_mode="read-only"' -o <結果ファイル> > <ログ> 2>&1`（未コミット分は `--base origin/main` を `--uncommitted` に替える）
+- レビュー: `codex exec review --base origin/<PR の向き先> -c 'sandbox_mode="read-only"' -o <結果ファイル> > <ログ> 2>&1`（通常のブランチは `origin/develop`、リリース PR（develop → main）は `origin/main`。未コミット分は `--base origin/<PR の向き先>` を `--uncommitted` に替える）
 - ビルドやテストのキャッシュがサンドボックス外にある場合は、`-c 'shell_environment_policy.set.<変数名>="/tmp/<ディレクトリ>"'` で書き込める場所を指定する。
 - 依頼には使うスキル、目的、仕様ディレクトリまたは対象パス、完了条件、検証コマンドを書き、ファイル内容は貼らない。
 - 長い処理はバックグラウンドで実行する。読むのは結果ファイルだけにし、ログは失敗時に該当箇所を読む。

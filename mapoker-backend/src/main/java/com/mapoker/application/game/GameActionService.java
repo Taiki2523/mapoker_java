@@ -6,9 +6,11 @@ import com.mapoker.application.ports.GameRepository;
 import com.mapoker.application.table.TableMemberRecord;
 import com.mapoker.application.table.TableMembershipService;
 import com.mapoker.application.table.TableQueryService;
+import com.mapoker.application.table.TableStore;
 import com.mapoker.domain.card.Card;
 import com.mapoker.domain.game.GameState;
 import com.mapoker.domain.game.GameStatus;
+import com.mapoker.domain.game.LastAction;
 import com.mapoker.domain.game.Player;
 import com.mapoker.domain.game.ShowdownResult;
 import com.mapoker.domain.rules.Action;
@@ -32,6 +34,7 @@ public class GameActionService {
 
     private static final String MASKED_HOLE_CARD = "??";
 
+    private final TableStore tableStore;
     private final GameRepository gameRepository;
     private final GameReadService readService;
     private final HandHistoryService handHistoryService;
@@ -44,7 +47,9 @@ public class GameActionService {
                              HandHistoryService handHistoryService,
                              ObjectProvider<TableMembershipService> tableMembershipProvider,
                              ObjectProvider<TableQueryService> tableQueryProvider,
-                             ObjectProvider<GameEventPublisher> eventPublisherProvider) {
+                             ObjectProvider<GameEventPublisher> eventPublisherProvider,
+                             TableStore tableStore) {
+        this.tableStore = tableStore;
         this.gameRepository = gameRepository;
         this.readService = readService;
         this.handHistoryService = handHistoryService;
@@ -54,30 +59,53 @@ public class GameActionService {
     }
 
     public GameState applyAction(String id, int playerIndex, ActionType type, int amount) {
-        GameState state = readService.getGame(id);
-        Street streetBefore = state.getStreet();
-        state.applyAction(playerIndex, Action.of(type, amount));
-        Instant streetRevealedAt = state.getStreet() != streetBefore ? Instant.now() : null;
-        ActionRecord record = new ActionRecord(
-                gameRepository.findActionsByGameId(id).size() + 1,
-                playerIndex, type, amount);
-        if (state.getStatus() == GameStatus.SHOWDOWN && !isOfflineTable(id)) {
-            // オンライン卓は最後のアクションと同じ処理で解決し、状態・スタック・アクション記録を一度に確定する
-            ShowdownResult result = state.resolveShowdown();
-            state.applyPayouts(result.payouts());
-            List<ActionRecord> records = new ArrayList<>();
-            records.add(record);
-            records.addAll(showdownRecords(record.seq() + 1, result));
-            gameRepository.update(id, state, records);
-        } else {
+        synchronized (tableStore.lock(id)) {
+            GameState state = readService.getGame(id);
+            Street streetBefore = state.getStreet();
+            Action applied = state.applyAction(playerIndex, Action.of(type, amount));
+            Instant streetRevealedAt = state.getStreet() != streetBefore ? Instant.now() : null;
+            ActionRecord record = new ActionRecord(
+                    gameRepository.findActionsByGameId(id).size() + 1,
+                    playerIndex, type, amount);
+            boolean offline = isOfflineTable(id);
+            if (!offline) {
+                state.setLastAction(new LastAction(record.seq(), playerIndex, applied.type(), applied.amount()));
+            }
+            if (state.getStatus() == GameStatus.SHOWDOWN && !offline) {
+                return completeOnlineShowdown(id, state, streetRevealedAt, record.seq() + 1, List.of(record));
+            }
             gameRepository.update(id, state, record);
+            return afterActionOrRunout(id, state, streetRevealedAt);
         }
+    }
+
+    GameState completeShowdownAtStart(String id, GameState state) {
+        int nextSeq = gameRepository.findActionsByGameId(id).size() + 1;
+        return completeOnlineShowdown(id, state, Instant.now(), nextSeq, List.of());
+    }
+
+    private GameState completeOnlineShowdown(String id, GameState state, Instant streetRevealedAt,
+                                        int nextSeq, List<ActionRecord> precedingActions) {
+        ShowdownResult result = state.resolveShowdown();
+        state.applyPayouts(result.payouts());
+        List<ActionRecord> records = new ArrayList<>(precedingActions);
+        records.addAll(showdownRecords(nextSeq, result));
+        gameRepository.update(id, state, records);
+        return afterActionOrRunout(id, state, streetRevealedAt);
+    }
+
+    /**
+     * 配信・履歴・離席予定者の処理を行い、呼び出し元へ返す状態を返す。
+     * 離席予定者の精算は保存済みの状態を別に読み直して更新するため、ハンド終了時は読み直した状態を返す。
+     */
+    private GameState afterActionOrRunout(String id, GameState state, Instant streetRevealedAt) {
         publishGame(id, state, streetRevealedAt);
         recordHandHistoryIfFinished(id, state);
         if (state.getStatus() == GameStatus.FINISHED) {
             TableMembershipService membership = tableMembershipProvider.getIfAvailable();
             if (membership != null) {
                 membership.processPendingLeaves(id);
+                return readService.getGame(id);
             }
         }
         return state;
@@ -117,70 +145,74 @@ public class GameActionService {
      * @return 全員宣言済みで解決した場合 true、まだ待機中の場合 false
      */
     public boolean declareOfflineResult(String id, int playerIndex, boolean win) {
-        GameState state = readService.getGame(id);
-        boolean allDeclared = state.declareOfflineResult(playerIndex, win);
-        if (allDeclared) {
-            List<Integer> winners = state.getDeclaredWinners();
-            ShowdownResult result = state.resolveShowdownManual(winners);
+        synchronized (tableStore.lock(id)) {
+            GameState state = readService.getGame(id);
+            boolean allDeclared = state.declareOfflineResult(playerIndex, win);
+            if (allDeclared) {
+                List<Integer> winners = state.getDeclaredWinners();
+                ShowdownResult result = state.resolveShowdownManual(winners);
+                state.applyPayouts(result.payouts());
+                gameRepository.update(id, state);
+                List<ActionRecord> existing = gameRepository.findActionsByGameId(id);
+                boolean alreadyRecorded = existing.stream()
+                        .anyMatch(a -> a.actionType() == com.mapoker.domain.rules.ActionType.SHOWDOWN
+                                || a.actionType() == com.mapoker.domain.rules.ActionType.PAYOUT);
+                if (!alreadyRecorded) {
+                    int nextSeq = existing.size() + 1;
+                    for (int winnerIdx : result.winnerIndexes()) {
+                        gameRepository.appendAction(id, new ActionRecord(
+                                nextSeq++, winnerIdx, com.mapoker.domain.rules.ActionType.SHOWDOWN, 0, "manual"));
+                    }
+                    List<Integer> payouts = result.payouts();
+                    for (int i = 0; i < payouts.size(); i++) {
+                        if (payouts.get(i) > 0) {
+                            gameRepository.appendAction(id, new ActionRecord(
+                                    nextSeq++, i, com.mapoker.domain.rules.ActionType.PAYOUT, payouts.get(i), null));
+                        }
+                    }
+                }
+                TableMembershipService membership = tableMembershipProvider.getIfAvailable();
+                if (membership != null) membership.processPendingLeaves(id);
+            } else {
+                gameRepository.update(id, state);
+            }
+            publishGame(id, readService.getGame(id), null);
+            return allDeclared;
+        }
+    }
+
+    public ShowdownResult resolveOfflineShowdown(String id, List<Integer> declaredWinners) {
+        synchronized (tableStore.lock(id)) {
+            GameState state = readService.getGame(id);
+            ShowdownResult result = state.resolveShowdownManual(declaredWinners);
             state.applyPayouts(result.payouts());
             gameRepository.update(id, state);
+
             List<ActionRecord> existing = gameRepository.findActionsByGameId(id);
             boolean alreadyRecorded = existing.stream()
-                    .anyMatch(a -> a.actionType() == com.mapoker.domain.rules.ActionType.SHOWDOWN
-                            || a.actionType() == com.mapoker.domain.rules.ActionType.PAYOUT);
+                    .anyMatch(a -> a.actionType() == ActionType.SHOWDOWN || a.actionType() == ActionType.PAYOUT);
             if (!alreadyRecorded) {
                 int nextSeq = existing.size() + 1;
                 for (int winnerIdx : result.winnerIndexes()) {
-                    gameRepository.appendAction(id, new ActionRecord(
-                            nextSeq++, winnerIdx, com.mapoker.domain.rules.ActionType.SHOWDOWN, 0, "manual"));
+                    gameRepository.appendAction(id, new ActionRecord(nextSeq++, winnerIdx,
+                            ActionType.SHOWDOWN, 0, "manual"));
                 }
                 List<Integer> payouts = result.payouts();
                 for (int i = 0; i < payouts.size(); i++) {
                     if (payouts.get(i) > 0) {
-                        gameRepository.appendAction(id, new ActionRecord(
-                                nextSeq++, i, com.mapoker.domain.rules.ActionType.PAYOUT, payouts.get(i), null));
+                        gameRepository.appendAction(id, new ActionRecord(nextSeq++, i,
+                                ActionType.PAYOUT, payouts.get(i), null));
                     }
                 }
             }
+
             TableMembershipService membership = tableMembershipProvider.getIfAvailable();
-            if (membership != null) membership.processPendingLeaves(id);
-        } else {
-            gameRepository.update(id, state);
-        }
-        publishGame(id, readService.getGame(id), null);
-        return allDeclared;
-    }
-
-    public ShowdownResult resolveOfflineShowdown(String id, List<Integer> declaredWinners) {
-        GameState state = readService.getGame(id);
-        ShowdownResult result = state.resolveShowdownManual(declaredWinners);
-        state.applyPayouts(result.payouts());
-        gameRepository.update(id, state);
-
-        List<ActionRecord> existing = gameRepository.findActionsByGameId(id);
-        boolean alreadyRecorded = existing.stream()
-                .anyMatch(a -> a.actionType() == ActionType.SHOWDOWN || a.actionType() == ActionType.PAYOUT);
-        if (!alreadyRecorded) {
-            int nextSeq = existing.size() + 1;
-            for (int winnerIdx : result.winnerIndexes()) {
-                gameRepository.appendAction(id, new ActionRecord(nextSeq++, winnerIdx,
-                        ActionType.SHOWDOWN, 0, "manual"));
+            if (membership != null) {
+                membership.processPendingLeaves(id);
             }
-            List<Integer> payouts = result.payouts();
-            for (int i = 0; i < payouts.size(); i++) {
-                if (payouts.get(i) > 0) {
-                    gameRepository.appendAction(id, new ActionRecord(nextSeq++, i,
-                            ActionType.PAYOUT, payouts.get(i), null));
-                }
-            }
+            publishGame(id, readService.getGame(id), null);
+            return result;
         }
-
-        TableMembershipService membership = tableMembershipProvider.getIfAvailable();
-        if (membership != null) {
-            membership.processPendingLeaves(id);
-        }
-        publishGame(id, readService.getGame(id), null);
-        return result;
     }
 
     /**
@@ -194,27 +226,29 @@ public class GameActionService {
      * @return ショーダウン結果
      */
     public ShowdownResult resolveShowdown(String id) {
-        GameState state = readService.getGame(id);
-        if (state.getStatus() == GameStatus.FINISHED && state.getLastShowdown() != null) {
-            return state.getLastShowdown();
-        }
-        ShowdownResult result = state.resolveShowdown();
-        state.applyPayouts(result.payouts());
+        synchronized (tableStore.lock(id)) {
+            GameState state = readService.getGame(id);
+            if (state.getStatus() == GameStatus.FINISHED && state.getLastShowdown() != null) {
+                return state.getLastShowdown();
+            }
+            ShowdownResult result = state.resolveShowdown();
+            state.applyPayouts(result.payouts());
 
-        List<ActionRecord> existing = gameRepository.findActionsByGameId(id);
-        boolean alreadyRecorded = existing.stream()
-                .anyMatch(a -> a.actionType() == ActionType.SHOWDOWN || a.actionType() == ActionType.PAYOUT);
-        gameRepository.update(id, state, alreadyRecorded
-                ? List.of()
-                : showdownRecords(existing.size() + 1, result));
+            List<ActionRecord> existing = gameRepository.findActionsByGameId(id);
+            boolean alreadyRecorded = existing.stream()
+                    .anyMatch(a -> a.actionType() == ActionType.SHOWDOWN || a.actionType() == ActionType.PAYOUT);
+            gameRepository.update(id, state, alreadyRecorded
+                    ? List.of()
+                    : showdownRecords(existing.size() + 1, result));
 
-        recordHandHistoryIfFinished(id, state);
-        TableMembershipService membership = tableMembershipProvider.getIfAvailable();
-        if (membership != null) {
-            membership.processPendingLeaves(id);
+            recordHandHistoryIfFinished(id, state);
+            TableMembershipService membership = tableMembershipProvider.getIfAvailable();
+            if (membership != null) {
+                membership.processPendingLeaves(id);
+            }
+            publishGame(id, readService.getGame(id), null);
+            return result;
         }
-        publishGame(id, readService.getGame(id), null);
-        return result;
     }
 
     private void publishGame(String tableId, GameState state, Instant streetRevealedAt) {

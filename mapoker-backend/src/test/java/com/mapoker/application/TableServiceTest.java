@@ -14,7 +14,10 @@ import com.mapoker.application.table.TableMembershipService;
 import com.mapoker.application.table.TableQueryService;
 import com.mapoker.application.table.TableStore;
 import com.mapoker.application.wallet.WalletService;
+import com.mapoker.domain.game.GameState;
+import com.mapoker.domain.game.GameStatus;
 import com.mapoker.domain.game.OddChipRule;
+import com.mapoker.domain.rules.ActionType;
 import com.mapoker.infrastructure.config.GameProperties;
 import com.mapoker.infrastructure.config.WalletProperties;
 import com.mapoker.infrastructure.messaging.GameEventPublisher;
@@ -76,6 +79,9 @@ class TableServiceTest {
 
     private TableStore store;
     private TableQueryService queryService;
+    private GameLifecycleService gameLifecycle;
+    private GameActionService gameAction;
+    private GameReadService gameRead;
     private TableMembershipService membershipService;
     private TableLifecycleService lifecycleService;
 
@@ -102,11 +108,11 @@ class TableServiceTest {
         var userTableHistoryRepo = new InMemoryUserTableHistoryRepository();
         var userTableHistoryService = new UserTableHistoryService(userTableHistoryRepo);
         var handHistoryService = new HandHistoryService(historyRepo, userTableHistoryService);
-        var gameRead = new GameReadService(gameRepo);
-        var gameLifecycle = new GameLifecycleService(gameRepo, gameRead, publisherProvider);
-        var gameAction = new GameActionService(gameRepo, gameRead, handHistoryService, membershipProvider, queryProvider, publisherProvider);
-
+        gameRead = new GameReadService(gameRepo);
         store = new TableStore();
+        gameAction = new GameActionService(gameRepo, gameRead, handHistoryService, membershipProvider, queryProvider, publisherProvider, store);
+        gameLifecycle = new GameLifecycleService(gameRepo, gameRead, publisherProvider, gameAction, store);
+
         var eventPublisher = new TableEventPublisher(publisherProvider, gameRead);
         queryService = new TableQueryService(store, gameRead, () -> false);
         membershipService = new TableMembershipService(store, queryService, eventPublisher, gameLifecycle,
@@ -117,6 +123,38 @@ class TableServiceTest {
     // -----------------------------------------------------------------------
     // createRingTable — 正常系
     // -----------------------------------------------------------------------
+
+    @Test
+    void standaloneGameRequiresTwoActiveMembersOnceItHasARoster() {
+        var players = List.of(new GameLifecycleService.PlayerInput("alice", 100),
+                new GameLifecycleService.PlayerInput("bob", 100));
+        String id = gameLifecycle.createGame(players, 0, 10, 42L, OddChipRule.LOW_INDEX).getId();
+        var members = store.getOrInitMembers(id);
+        members.add(new TableMemberRecord("alice", 0, "now", false, null, null, null));
+        members.add(new TableMemberRecord("bob", 1, "now", true, null, null, null));
+
+        assertThatThrownBy(() -> lifecycleService.startHand(id, 10))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("not enough players at the table");
+
+        members.set(1, new TableMemberRecord("bob", 1, "now", false, null, null, null));
+        assertThat(lifecycleService.startHand(id, 10).getStatus()).isEqualTo(GameStatus.IN_PROGRESS);
+    }
+
+    @Test
+    void normalTableResolvesWhenBothBlindsAreAllInAtStart() {
+        var table = lifecycleService.createRingTable(defaultInput()).table();
+        membershipService.join(table.id(), "alice", 1000);
+        membershipService.join(table.id(), "bob", 1000);
+        gameLifecycle.setSeatStack(table.id(), 0, 5);
+        gameLifecycle.setSeatStack(table.id(), 1, 5);
+
+        var state = lifecycleService.startHand(table.id(), 10);
+
+        assertThat(state.getStatus()).isEqualTo(GameStatus.FINISHED);
+        assertThat(state.getCommunity()).hasSize(5);
+        assertThat(state.getLastShowdown()).isNotNull();
+    }
 
     @Test
     void createTableReturnsTableWithCorrectProperties() {
@@ -397,6 +435,25 @@ class TableServiceTest {
         var members = queryService.getMembers(table.id());
         assertThat(members.stream().noneMatch(m -> m.name().equals("alice"))).isTrue();
         assertThat(members.stream().anyMatch(m -> m.name().equals("bob"))).isTrue();
+    }
+
+    @Test
+    void actionEndingHandReturnsStateAfterPendingLeaveCashOut() {
+        when(membershipProvider.getIfAvailable()).thenReturn(membershipService);
+        var table = lifecycleService.createRingTable(defaultInput()).table();
+        membershipService.join(table.id(), "alice", 1000);
+        int bobSeat = membershipService.join(table.id(), "bob", 1000).assignedSeatIndex();
+        lifecycleService.startHand(table.id(), 10);
+        membershipService.leave(table.id(), "bob", null);
+        String gameId = queryService.getTable(table.id()).gameId();
+        int current = gameRead.getGame(gameId).getCurrentPlayer();
+
+        GameState response = gameAction.applyAction(gameId, current, ActionType.FOLD, 0);
+
+        assertThat(response.getStatus()).isEqualTo(GameStatus.FINISHED);
+        assertThat(response.getPlayers().get(bobSeat).getStack()).isZero();
+        assertThat(gameRead.getGame(gameId).getPlayers().get(bobSeat).getStack()).isZero();
+        assertThat(queryService.getMembers(table.id())).noneMatch(m -> m.name().equals("bob"));
     }
 
     @Test

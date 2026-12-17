@@ -2,6 +2,7 @@ package com.mapoker.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -17,6 +18,7 @@ import com.mapoker.application.game.GameLifecycleService;
 import com.mapoker.application.game.GameReadService;
 import com.mapoker.application.history.HandHistoryService;
 import com.mapoker.application.history.UserTableHistoryService;
+import com.mapoker.application.table.TableStore;
 import com.mapoker.application.table.TableMembershipService;
 import com.mapoker.application.table.TableQueryService;
 import com.mapoker.application.table.TableRecord;
@@ -44,6 +46,7 @@ class GameAutoShowdownTest {
 
     private InMemoryGameRepository repo;
     private GameReadService read;
+    private InMemoryHandHistoryRepository historyRepo;
     private GameLifecycleService lifecycle;
     private GameActionService action;
     private TableQueryService tables;
@@ -65,12 +68,14 @@ class GameAutoShowdownTest {
             publishedStatuses.add(inv.<GameState>getArgument(1).getStatus());
             return null;
         }).when(publisher).publishGameState(anyString(), any(GameState.class), any());
-        var history = new HandHistoryService(new InMemoryHandHistoryRepository(),
+        historyRepo = new InMemoryHandHistoryRepository();
+        var history = new HandHistoryService(historyRepo,
                 new UserTableHistoryService(new InMemoryUserTableHistoryRepository()));
         read = new GameReadService(repo);
-        lifecycle = new GameLifecycleService(repo, read, provider(publisher));
+        TableStore tableStore = new TableStore();
         action = new GameActionService(repo, read, history, provider((TableMembershipService) null),
-                provider(tableQuery), provider(publisher));
+                provider(tableQuery), provider(publisher), tableStore);
+        lifecycle = new GameLifecycleService(repo, read, provider(publisher), action, tableStore);
     }
 
     @BeforeEach
@@ -84,12 +89,12 @@ class GameAutoShowdownTest {
     }
 
     private String newHand() {
-        GameState created = lifecycle.createGame(TWO_PLAYERS, 0, 10, null, OddChipRule.LOW_INDEX);
+        GameState created = lifecycle.createGame(TWO_PLAYERS, 1, 10, null, OddChipRule.LOW_INDEX);
         lifecycle.startHand(created.getId(), 10);
         return created.getId();
     }
 
-    /** startHand でボタン 0→1。SB=P1, BB=P0。リバーの最後のチェック直前まで進める（7 アクション）。 */
+    /** 最初のボタンは作成時に指定した1。SB=P1, BB=P0。リバーの最後のチェック直前まで進める（7 アクション）。 */
     private void playUntilLastAction(String id) {
         action.applyAction(id, 1, ActionType.CALL, 0);
         action.applyAction(id, 0, ActionType.CHECK, 0);
@@ -167,6 +172,42 @@ class GameAutoShowdownTest {
     }
 
     @Test
+    void standaloneBlindAllInResolvesDuringStartAndRecordsOnlyShowdownAndPayout() {
+        var players = List.of(new GameLifecycleService.PlayerInput("sb", 5),
+                new GameLifecycleService.PlayerInput("bb", 10));
+        String id = lifecycle.createGame(players, 0, 10, 42L, OddChipRule.LOW_INDEX).getId();
+
+        GameState after = lifecycle.startHand(id, 10);
+
+        assertThat(after.getStatus()).isEqualTo(GameStatus.FINISHED);
+        assertThat(read.getGame(id).getStatus()).isEqualTo(GameStatus.FINISHED);
+        assertThat(after.getCommunity()).hasSize(5);
+        assertThat(after.getLastAction()).isNull();
+        assertThat(totalStack(after)).isEqualTo(15);
+        assertThat(repo.findActionsByGameId(id)).extracting(ActionRecord::actionType)
+                .containsOnly(ActionType.SHOWDOWN, ActionType.PAYOUT);
+        assertThat(historyRepo.findRecentByTableIds(List.of(id), 10)).hasSize(1);
+        assertThat(publishedStatuses).containsExactly(GameStatus.FINISHED);
+    }
+
+    @Test
+    void offlineBlindAllInWaitsForManualResultWithoutDealingCards() {
+        var players = List.of(new GameLifecycleService.PlayerInput("sb", 5),
+                new GameLifecycleService.PlayerInput("bb", 10));
+        String id = lifecycle.createRingGame(players, 10, OddChipRule.LOW_INDEX).getId();
+
+        GameState after = lifecycle.startHand(id, 10, false, true);
+
+        assertThat(after.getStatus()).isEqualTo(GameStatus.SHOWDOWN);
+        assertThat(after.getCommunity()).isEmpty();
+        assertThat(after.getPlayers()).allSatisfy(player -> assertThat(player.getHole()).containsOnlyNulls());
+        assertThat(repo.findActionsByGameId(id)).isEmpty();
+        assertThat(publishedStatuses).containsExactly(GameStatus.SHOWDOWN);
+        action.resolveOfflineShowdown(id, List.of(0));
+        assertThat(read.getGame(id).getStatus()).isEqualTo(GameStatus.FINISHED);
+    }
+
+    @Test
     void foldWinStaysImmediateAndWritesNoShowdownRows() {
         String id = newHand();
         GameState after = action.applyAction(id, 1, ActionType.FOLD, 0);
@@ -203,6 +244,48 @@ class GameAutoShowdownTest {
         assertThat(repo.findActionsByGameId(id)).noneMatch(r -> r.actionType() == ActionType.PAYOUT);
     }
 
+    /** #174: オフライン卓は showdown で止まり、全員の勝敗宣言がそろった時点で finished になり配当が入る。 */
+    @Test
+    void offlineShowdownIsFinishedByManualDeclarationsWithPayouts() {
+        TableQueryService q = mock(TableQueryService.class);
+        build(new InMemoryGameRepository(), q);
+        // 実際のオフライン卓と同じく、カードを配らずにハンドを開始する
+        String id = lifecycle.createGame(TWO_PLAYERS, 1, 10, null, OddChipRule.LOW_INDEX).getId();
+        when(q.getTable(id)).thenReturn(table(id, "offline"));
+        lifecycle.startHand(id, 10, false, true);
+        playUntilLastAction(id);
+        action.applyAction(id, 1, ActionType.CHECK, 0);
+
+        GameState stopped = read.getGame(id);
+        assertThat(stopped.getStatus()).isEqualTo(GameStatus.SHOWDOWN);
+        assertThat(stopped.getCommunity()).isEmpty();
+        assertThat(stopped.getPlayers()).allSatisfy(player -> assertThat(player.getHole()).containsOnlyNulls());
+        assertThat(stopped.getPot()).isEqualTo(20);
+        assertThat(stopped.getPlayers()).extracting(p -> p.getStack()).containsExactly(990, 990);
+
+        // 1 人目の宣言だけでは確定しない
+        assertThat(action.declareOfflineResult(id, 0, true)).isFalse();
+        GameState pending = read.getGame(id);
+        assertThat(pending.getStatus()).isEqualTo(GameStatus.SHOWDOWN);
+        assertThat(pending.getLastShowdown()).isNull();
+        assertThat(pending.getPlayers()).extracting(p -> p.getStack()).containsExactly(990, 990);
+        assertThat(repo.findActionsByGameId(id)).noneMatch(r -> r.actionType() == ActionType.PAYOUT);
+
+        // 全員の宣言がそろうと確定する
+        assertThat(action.declareOfflineResult(id, 1, false)).isTrue();
+        GameState finished = read.getGame(id);
+        assertThat(finished.getStatus()).isEqualTo(GameStatus.FINISHED);
+        assertThat(finished.getPot()).isZero();
+        assertThat(finished.getPlayers()).extracting(p -> p.getStack()).containsExactly(1010, 990);
+        assertThat(finished.getLastShowdown()).isNotNull();
+        assertThat(finished.getLastShowdown().winnerIndexes()).containsExactly(0);
+        assertThat(repo.findActionsByGameId(id))
+                .filteredOn(r -> r.actionType() == ActionType.PAYOUT)
+                .extracting(ActionRecord::playerIndex, ActionRecord::amount)
+                .containsExactly(tuple(0, 20));
+        assertThat(publishedStatuses.get(publishedStatuses.size() - 1)).isEqualTo(GameStatus.FINISHED);
+    }
+
     @Test
     void handLeftInShowdownBeforeDeployCanStillBeResolved() {
         TableQueryService q = mock(TableQueryService.class);
@@ -229,9 +312,54 @@ class GameAutoShowdownTest {
         int before = failing.findActionsByGameId(id).size();
         doThrow(new IllegalStateException("db down")).when(failing).update(anyString(), any(GameState.class), anyList());
 
+        GameState stored = read.getGame(id);
+        List<Integer> stacksBefore = stacks(stored);
+        int potBefore = stored.getPot();
+        var streetBefore = stored.getStreet();
+        var lastActionBefore = stored.getLastAction();
+
         assertThatThrownBy(() -> action.applyAction(id, 1, ActionType.CHECK, 0))
                 .isInstanceOf(IllegalStateException.class);
 
         assertThat(failing.findActionsByGameId(id)).hasSize(before);
+        GameState after = read.getGame(id);
+        assertThat(after.getStatus()).isEqualTo(GameStatus.IN_PROGRESS);
+        assertThat(after.getStreet()).isEqualTo(streetBefore);
+        assertThat(stacks(after)).isEqualTo(stacksBefore);
+        assertThat(after.getPot()).isEqualTo(potBefore).isPositive();
+        assertThat(after.getLastShowdown()).isNull();
+        assertThat(after.getLastAction()).isEqualTo(lastActionBefore);
+        assertThat(after.getCurrentPlayer()).isEqualTo(1);
+        assertThat(historyRepo.findRecentByTableIds(List.of(id), 10)).isEmpty();
+    }
+
+    @Test
+    void readBeforeSaveCommitsDoesNotSeeResolution() {
+        InMemoryGameRepository spied = spy(new InMemoryGameRepository());
+        build(spied, null);
+        String id = newHand();
+        playUntilLastAction(id);
+        List<Integer> stacksBefore = stacks(read.getGame(id));
+        List<GameState> seenDuringSave = new ArrayList<>();
+        doAnswer(inv -> {
+            seenDuringSave.add(spied.findById(id).orElseThrow());
+            return inv.callRealMethod();
+        }).when(spied).update(anyString(), any(GameState.class), anyList());
+
+        GameState after = action.applyAction(id, 1, ActionType.CHECK, 0);
+
+        assertThat(after.getStatus()).isEqualTo(GameStatus.FINISHED);
+        assertThat(seenDuringSave).singleElement().satisfies(seen -> {
+            assertThat(seen.getStatus()).isEqualTo(GameStatus.IN_PROGRESS);
+            assertThat(seen.getLastShowdown()).isNull();
+            assertThat(stacks(seen)).isEqualTo(stacksBefore);
+        });
+        GameState committed = read.getGame(id);
+        assertThat(committed.getStatus()).isEqualTo(GameStatus.FINISHED);
+        assertThat(stacks(committed)).isEqualTo(stacks(after));
+    }
+
+    private static List<Integer> stacks(GameState s) {
+        return s.getPlayers().stream().map(p -> p.getStack()).toList();
     }
 }

@@ -11,6 +11,11 @@ import java.util.List;
  */
 public record HandValue(HandRank rank, List<Rank> kickers) {
 
+    /** キッカーは変更できないコピーとして保持する。 */
+    public HandValue {
+        kickers = kickers == null ? null : List.copyOf(kickers);
+    }
+
     /**
      * 別の役と強さを比較します。
      *

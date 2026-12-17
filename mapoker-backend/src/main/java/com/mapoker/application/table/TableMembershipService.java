@@ -77,8 +77,10 @@ public class TableMembershipService {
                     .orElse(null);
 
             if (existing != null) {
-                int currentStack = gameLifecycle.getSeatStack(table.gameId(), existing.seatIndex());
-                if (currentStack == 0 && buyIn > 0) {
+                GameState current = gameRead.getGame(table.gameId());
+                int currentStack = current.getPlayers().get(existing.seatIndex()).getStack();
+                // 進行中のハンドに参加している席（オールインでスタック 0 の席を含む）は再バイインしない
+                if (currentStack == 0 && buyIn > 0 && !current.isSeatInActiveHand(existing.seatIndex())) {
                     WalletService walletService = walletServiceProvider.getIfAvailable();
                     if (walletService != null && publicId != null) {
                         walletService.rebuy(publicId, table.id(), buyIn);
@@ -160,10 +162,8 @@ public class TableMembershipService {
             }
 
             GameState state = gameRead.getGame(table.gameId());
-            boolean handActive = (state.getStatus() == GameStatus.IN_PROGRESS && state.getPot() > 0)
-                    || state.getStatus() == GameStatus.SHOWDOWN;
 
-            if (handActive && !gameLifecycle.isBustedSeatOutsideHand(state, member.seatIndex())) {
+            if (state.isSeatInActiveHand(member.seatIndex())) {
                 List<TableMemberRecord> updated = new ArrayList<>();
                 for (TableMemberRecord current : members) {
                     if (current.name().equals(member.name()) && current.seatIndex() == member.seatIndex()) {
@@ -293,17 +293,16 @@ public class TableMembershipService {
 
     /**
      * 未認証（publicId なし）の呼び出し元向けの席特定。認証済みメンバーの席は対象外にする。
-     * 席番号があれば席で絞り、名前も指定されていれば両方の一致を求める。
+     * 名前は必須とする（席は別のゲストに引き継がれるため）。席番号があれば、同じ席で両方の一致を求める。
      */
     private TableMemberRecord findMember(List<TableMemberRecord> members, String name, Integer seatIndex) {
-        boolean hasName = name != null && !name.isBlank();
-        if (seatIndex == null && !hasName) {
+        if (name == null || name.isBlank()) {
             return null;
         }
         return members.stream()
                 .filter(m -> m.publicId() == null)
                 .filter(m -> seatIndex == null || m.seatIndex() == seatIndex)
-                .filter(m -> !hasName || m.name().equals(name))
+                .filter(m -> m.name().equals(name))
                 .findFirst()
                 .orElse(null);
     }

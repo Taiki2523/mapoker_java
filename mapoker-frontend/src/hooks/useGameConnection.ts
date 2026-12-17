@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { fetchGame, fetchMembers } from '../api'
+import { createLatestFetch } from '../latestFetch'
 import { createStompClient, subscribeGame, subscribeHoleCards, subscribeMembers } from '../ws'
 import { mapMembers } from '../utils'
 import type { GameState, RoomMember, RoomMemberApi, Showdown } from '../types'
@@ -10,6 +11,8 @@ type Callbacks = {
   setMySeatIndex: (v: number | null) => void
   isSpectator: boolean
   setGame: React.Dispatch<React.SetStateAction<GameState | null>>
+  acceptGame: (g: GameState, merge?: (previous: GameState | null) => GameState) => boolean
+  resetActionObservation: (id: string) => void
   setShowdown: (s: Showdown | null) => void
   setRoster: (r: RoomMember[]) => void
   cardRevealEndsAtRef: React.RefObject<number>
@@ -18,7 +21,18 @@ type Callbacks = {
 
 export function useGameConnection(gameId: string, cb: Callbacks) {
   const [autoRefresh, setAutoRefresh] = useState(true)
+  const connectedGameIdRef = useRef<string | null>(null)
   const stompClientRef = useRef<ReturnType<typeof createStompClient> | null>(null)
+  const [latestGames] = useState(() => new Map<string, ReturnType<typeof createLatestFetch>>())
+
+  const latestGameFor = (id: string) => {
+    let latestGame = latestGames.get(id)
+    if (!latestGame) {
+      latestGame = createLatestFetch()
+      latestGames.set(id, latestGame)
+    }
+    return latestGame
+  }
 
   const refreshGame = async (id = gameId) => {
     if (!id) return
@@ -36,9 +50,8 @@ export function useGameConnection(gameId: string, cb: Callbacks) {
           }
         } catch { /* ignore */ }
       }
-      const data = await fetchGame(id, seat, cb.isSpectator)
-      cb.setGame(data)
-      cb.setShowdown(data.last_showdown ?? null)
+      const data = await latestGameFor(id).run(() => fetchGame(id, seat, cb.isSpectator))
+      if (data && cb.acceptGame(data)) cb.setShowdown(data.last_showdown ?? null)
     } catch { /* ignore */ }
   }
 
@@ -52,19 +65,26 @@ export function useGameConnection(gameId: string, cb: Callbacks) {
   }
 
   useEffect(() => {
+    if (connectedGameIdRef.current !== gameId) connectedGameIdRef.current = null
     if (!autoRefresh || !gameId) return
+    const latestGame = latestGameFor(gameId)
     const client = createStompClient()
     stompClientRef.current = client
 
+    let active = true
     client.onConnect = () => {
+      if (!active) return
+      if (connectedGameIdRef.current === gameId) cb.resetActionObservation(gameId)
+      connectedGameIdRef.current = gameId
       subscribeGame(client, gameId, (payload) => {
+        if (!active) return
+        latestGame.pushed()
         if (payload.streetRevealedAt) {
           cb.streetRevealedAtRef.current = new Date(payload.streetRevealedAt).getTime()
         }
         const nextGame = payload.game as GameState
-        cb.setShowdown(nextGame.last_showdown ?? null)
-        cb.setGame((prev) => {
-          if (!prev) return nextGame
+        const accepted = cb.acceptGame(nextGame, (prev) => {
+          if (prev?.id !== nextGame.id) return nextGame
           const players = nextGame.players.map((p, i) => {
             const prevHole = prev.players[i]?.hole
             const hasKnownCards = Array.isArray(prevHole) &&
@@ -76,14 +96,16 @@ export function useGameConnection(gameId: string, cb: Callbacks) {
           })
           return { ...nextGame, players }
         })
+        if (accepted) cb.setShowdown(nextGame.last_showdown ?? null)
       })
       subscribeMembers(client, gameId, (payload) => {
         cb.setRoster(mapMembers(payload.members as RoomMemberApi[]))
       })
       subscribeHoleCards(client, (payload) => {
-        if (payload.tableId !== gameId) return
+        if (!active || payload.tableId !== gameId) return
+        latestGame.pushed()
         cb.setGame((prev) => {
-          if (!prev) return prev
+          if (prev?.id !== gameId) return prev
           const players = prev.players.map((p, i) =>
             i === payload.seatIndex
               ? { ...p, hole: payload.hole, current_hand: payload.current_hand ?? null }
@@ -98,6 +120,7 @@ export function useGameConnection(gameId: string, cb: Callbacks) {
 
     client.activate()
     return () => {
+      active = false
       void client.deactivate()
       stompClientRef.current = null
     }

@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { GameState, PayoutLine, Player, RoomMember, Showdown } from '../../types'
+import type { GameState, LastAction, PayoutLine, RoomMember, Showdown } from '../../types'
 import { Card } from '../Card'
 import { seatPosition } from '../../utils'
 import { t } from '../../i18n'
+import { formatLastAction, scheduleActionBubble } from '../../lastAction'
 
 const STREET_REVEAL_INTERVAL_MS = 1500 // ストリート間の公開間隔（ms）
 const FLIP_ANIM_MS = 500              // CSS mp-card-flip の duration と同値
 
 type Props = {
   game: GameState
+  bubbleActions: LastAction[]
   showdown: Showdown | null
   isShowdown: boolean
   mySeat: number | null
@@ -29,7 +31,7 @@ function betChipClass(amount: number): string {
 }
 
 export function TableArea({
-  game, showdown, isShowdown, mySeat, isSpectator, roster,
+  game, bubbleActions, showdown, isShowdown, mySeat, isSpectator, roster,
   winnerNames, payoutLines, stackMode,
   displayName, onCloseSession,
 }: Props) {
@@ -59,10 +61,8 @@ export function TableArea({
   const [sdStep, setSdStep] = useState(0)
   const [newChipSeats, setNewChipSeats] = useState<Set<number>>(new Set())
   const [actionBubbles, setActionBubbles] = useState<Map<number, string>>(new Map())
-  const prevCurrentPlayerRef = useRef<number>(-1)
-  const prevPlayersRef = useRef<Player[]>([])
-  const prevCurrentBetRef = useRef<number>(0)
-  const prevStreetRef = useRef<string>('')
+  const scheduledBubbles = useRef(new Map<LastAction, ReturnType<typeof scheduleActionBubble>>())
+  const visibleBubbles = useRef(new Map<number, ReturnType<typeof scheduleActionBubble>>())
 
   // 枚数のみで変化検知（同じ枚数で参照が変わっても effect を再実行しない）
   const communityCount = useMemo(
@@ -211,66 +211,49 @@ export function TableArea({
   }, [game.players])
 
   useEffect(() => {
-    const prevPlayer = prevCurrentPlayerRef.current
-    const prevPlayers = prevPlayersRef.current
-    const prevBet = prevCurrentBetRef.current
-    const prevStreet = prevStreetRef.current
-
-    prevCurrentPlayerRef.current = game.current_player
-    prevPlayersRef.current = game.players
-    prevCurrentBetRef.current = game.current_bet
-    prevStreetRef.current = game.street
-
-    if (prevPlayer < 0) return
-    if (prevPlayer === game.current_player && prevStreet === game.street) return
-
-    const actingNow = game.players[prevPlayer]
-    const actingBefore = prevPlayers[prevPlayer]
-    if (!actingNow || !actingBefore) return
-
-    const streetChanged = prevStreet !== game.street
-    let label = ''
-
-    if (actingNow.folded && !actingBefore.folded) {
-      label = t('fold')
-    } else if (actingNow.all_in && !actingBefore.all_in) {
-      // 同一ストリート: contributed 増加あり → 金額付き、ストリートまたぎ: リセット済みなので金額なし
-      label = actingNow.contributed > actingBefore.contributed
-        ? `${t('allIn')} ${formatStack(actingNow.contributed)}`
-        : t('allIn')
-    } else if (actingNow.contributed > actingBefore.contributed) {
-      // ストリートまたぎ時は contributed=0 にリセットされるため、このブランチは同一ストリートのみ到達
-      const delta = actingNow.contributed - actingBefore.contributed
-      label = game.current_bet > prevBet
-        ? (prevBet === 0 ? `${t('betLabel')} ${formatStack(actingNow.contributed)}` : `${t('raiseLabel')} ${formatStack(actingNow.contributed)}`)
-        : `${t('call')} ${formatStack(delta)}`
-    } else if (streetChanged && prevBet > 0) {
-      // ストリートまたぎのコール（contributed リセット済み → prevBet で推定）
-      // ※ streetChanged なしだと BB オプションチェック（contributed 変化なし、prevBet>0）と区別できない
-      label = `${t('call')} ${formatStack(prevBet)}`
-    } else {
-      label = t('check')
-    }
-
-    if (!label) return
-
-    const seatIdx = prevPlayer
-    const showId = window.setTimeout(() => {
-      setActionBubbles((prev) => new Map(prev).set(seatIdx, label))
-    }, 1000)
-    const clearId = window.setTimeout(() => {
-      setActionBubbles((prev) => {
-        const next = new Map(prev)
-        next.delete(seatIdx)
-        return next
-      })
-    }, 4000)
+    const scheduled = scheduledBubbles.current
+    const visible = visibleBubbles.current
     return () => {
-      window.clearTimeout(showId)
-      window.clearTimeout(clearId)
+      scheduled.forEach((timer) => timer.dispose())
+      visible.forEach((timer) => timer.dispose())
+      scheduled.clear()
+      visible.clear()
     }
+  }, [])
+
+  useEffect(() => {
+    const scheduled = scheduledBubbles.current
+    const visible = visibleBubbles.current
+    const actions = new Set(bubbleActions)
+    for (const [action, timer] of scheduled) {
+      if (actions.has(action)) continue
+      timer.cancelPending()
+      scheduled.delete(action)
+    }
+    for (const action of actions) {
+      if (scheduled.has(action)) continue
+      const seat = action.player_index
+      const label = formatLastAction(action, t, formatStack)
+      const timer = scheduleActionBubble(
+        () => {
+          visible.get(seat)?.dispose()
+          visible.set(seat, timer)
+          setActionBubbles((prev) => new Map(prev).set(seat, label))
+        },
+        () => {
+          visible.delete(seat)
+          setActionBubbles((prev) => {
+            const next = new Map(prev)
+            next.delete(seat)
+            return next
+          })
+        },
+      )
+      scheduled.set(action, timer)
+    }
+  // Keep the existing label and timing when display settings or game details change.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game.current_player, game.street, game.players, game.current_bet])
+  }, [bubbleActions])
 
   return (
     <div className="table-area" onClick={onCloseSession}>
@@ -292,7 +275,7 @@ export function TableArea({
           </div>
         ) : (
           <div className="felt-center">
-            {!isShowdown && <div className="pot-display">POT {formatStack(game.pot_total - game.players.reduce((s, p) => s + p.contributed, 0))}</div>}
+            {(!isShowdown || game.result_held) && <div className="pot-display">POT {formatStack(game.pot_total - game.players.reduce((s, p) => s + p.contributed, 0))}</div>}
             <div className="community-cards-row">
               {communitySlots.map((card, idx) => (
                 <span

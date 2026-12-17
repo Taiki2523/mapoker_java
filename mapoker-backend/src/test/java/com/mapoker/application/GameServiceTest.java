@@ -6,10 +6,13 @@ import com.mapoker.application.game.GameLifecycleService;
 import com.mapoker.application.game.GameReadService;
 import com.mapoker.application.history.HandHistoryService;
 import com.mapoker.application.history.UserTableHistoryService;
+import com.mapoker.application.table.TableStore;
 import com.mapoker.application.table.TableLifecycleService;
 import com.mapoker.application.table.TableMembershipService;
 import com.mapoker.application.table.TableQueryService;
+import com.mapoker.application.table.TableRecord;
 import com.mapoker.domain.game.GameState;
+import com.mapoker.domain.game.LastAction;
 import com.mapoker.domain.game.GameStatus;
 import com.mapoker.domain.game.OddChipRule;
 import com.mapoker.domain.rules.ActionType;
@@ -75,8 +78,9 @@ class GameServiceTest {
         var handHistoryService = new HandHistoryService(historyRepo, userTableHistoryService);
 
         gameRead = new GameReadService(gameRepo);
-        gameLifecycle = new GameLifecycleService(gameRepo, gameRead, publisherProvider);
-        gameAction = new GameActionService(gameRepo, gameRead, handHistoryService, tableMembershipProvider, tableQueryProvider, publisherProvider);
+        TableStore tableStore = new TableStore();
+        gameAction = new GameActionService(gameRepo, gameRead, handHistoryService, tableMembershipProvider, tableQueryProvider, publisherProvider, tableStore);
+        gameLifecycle = new GameLifecycleService(gameRepo, gameRead, publisherProvider, gameAction, tableStore);
     }
 
     // -----------------------------------------------------------------------
@@ -101,7 +105,10 @@ class GameServiceTest {
     void createGameWithSeedIsReproducible() {
         GameState s1 = gameLifecycle.createGame(TWO_PLAYERS, 0, 10, 42L, OddChipRule.LOW_INDEX);
         GameState s2 = gameLifecycle.createGame(TWO_PLAYERS, 0, 10, 42L, OddChipRule.LOW_INDEX);
-        assertThat(s1.getId()).isNotEqualTo(s2.getId());
+        GameState first = gameLifecycle.startHand(s1.getId(), 10);
+        GameState second = gameLifecycle.startHand(s2.getId(), 10);
+        assertThat(first.getPlayers().get(0).getHole())
+                .containsExactly(second.getPlayers().get(0).getHole());
     }
 
     // -----------------------------------------------------------------------
@@ -210,23 +217,40 @@ class GameServiceTest {
 
     @Test
     void applyActionRecordsActionHistory() {
-        GameState created = gameLifecycle.createGame(TWO_PLAYERS, 0, 10, null, OddChipRule.LOW_INDEX);
+        GameState created = gameLifecycle.createGame(TWO_PLAYERS, 1, 10, null, OddChipRule.LOW_INDEX);
         gameLifecycle.startHand(created.getId(), 10);
 
-        // startHand でボタンが0→1に移動。SB=P1, BB=P0。プリフロップ最初のアクターはP1
+        // 初回は作成時に指定した席1がボタン。SB=P1, BB=P0。プリフロップ最初のアクターはP1
         gameAction.applyAction(created.getId(), 1, ActionType.CALL, 0);
 
         List<ActionRecord> actions = gameRead.getActions(created.getId());
         assertThat(actions).hasSize(1);
         assertThat(actions.get(0).actionType()).isEqualTo(ActionType.CALL);
         assertThat(actions.get(0).playerIndex()).isEqualTo(1);
+        assertThat(gameRead.getGame(created.getId()).getLastAction())
+                .isEqualTo(new LastAction(actions.get(0).seq(), 1, ActionType.CALL, 5));
+    }
+
+    @Test
+    void offlineGameKeepsLastActionEmpty() {
+        GameState created = gameLifecycle.createGame(TWO_PLAYERS, 1, 10, null, OddChipRule.LOW_INDEX);
+        var query = mock(TableQueryService.class);
+        var table = mock(TableRecord.class);
+        when(table.gameType()).thenReturn("offline");
+        when(query.getTable(created.getId())).thenReturn(table);
+        when(tableQueryProvider.getIfAvailable()).thenReturn(query);
+
+        gameLifecycle.startHand(created.getId(), 10);
+        gameAction.applyAction(created.getId(), 1, ActionType.CALL, 0);
+
+        assertThat(gameRead.getGame(created.getId()).getLastAction()).isNull();
     }
 
     @Test
     void applyActionAlsoPublishesHoleCardsToEachPlayer() {
         GameEventPublisher publisher = mock(GameEventPublisher.class);
         when(publisherProvider.getIfAvailable()).thenReturn(publisher);
-        GameState created = gameLifecycle.createGame(TWO_PLAYERS, 0, 10, null, OddChipRule.LOW_INDEX);
+        GameState created = gameLifecycle.createGame(TWO_PLAYERS, 1, 10, null, OddChipRule.LOW_INDEX);
         gameLifecycle.startHand(created.getId(), 10);
 
         gameAction.applyAction(created.getId(), 1, ActionType.CALL, 0);
@@ -238,13 +262,16 @@ class GameServiceTest {
 
     @Test
     void applyActionFoldWinUpdatesStatus() {
-        GameState created = gameLifecycle.createGame(TWO_PLAYERS, 0, 10, null, OddChipRule.LOW_INDEX);
+        GameState created = gameLifecycle.createGame(TWO_PLAYERS, 1, 10, null, OddChipRule.LOW_INDEX);
         gameLifecycle.startHand(created.getId(), 10);
 
         // P1（SB/プリフロップUTG）がフォールド → fold-win
         GameState result = gameAction.applyAction(created.getId(), 1, ActionType.FOLD, 0);
         assertThat(result.getStatus()).isEqualTo(GameStatus.FINISHED);
         assertThat(result.isFoldWin()).isTrue();
+        assertThat(result.getLastAction()).isEqualTo(new LastAction(1, 1, ActionType.FOLD, 0));
+        gameLifecycle.startHand(created.getId(), 10);
+        assertThat(gameRead.getGame(created.getId()).getLastAction()).isNull();
     }
 
     // -----------------------------------------------------------------------
@@ -253,7 +280,7 @@ class GameServiceTest {
 
     @Test
     void getActionsReturnsEmptyBeforeAnyAction() {
-        GameState created = gameLifecycle.createGame(TWO_PLAYERS, 0, 10, null, OddChipRule.LOW_INDEX);
+        GameState created = gameLifecycle.createGame(TWO_PLAYERS, 1, 10, null, OddChipRule.LOW_INDEX);
         gameLifecycle.startHand(created.getId(), 10);
         assertThat(gameRead.getActions(created.getId())).isEmpty();
     }
@@ -266,7 +293,7 @@ class GameServiceTest {
 
     @Test
     void getActionsSeqIsSequential() {
-        GameState created = gameLifecycle.createGame(TWO_PLAYERS, 0, 10, null, OddChipRule.LOW_INDEX);
+        GameState created = gameLifecycle.createGame(TWO_PLAYERS, 1, 10, null, OddChipRule.LOW_INDEX);
         gameLifecycle.startHand(created.getId(), 10);
         // プリフロップ: P1(SB/UTG)コール → P0(BB)チェック
         gameAction.applyAction(created.getId(), 1, ActionType.CALL, 0);
@@ -284,18 +311,21 @@ class GameServiceTest {
 
     @Test
     void resolveShowdownSetsStatusToFinished() {
-        GameState created = gameLifecycle.createGame(TWO_PLAYERS, 0, 10, null, OddChipRule.LOW_INDEX);
+        GameState created = gameLifecycle.createGame(TWO_PLAYERS, 1, 10, null, OddChipRule.LOW_INDEX);
         gameLifecycle.startHand(created.getId(), 10);
         advanceToShowdown(created.getId());
 
         gameAction.resolveShowdown(created.getId());
         GameState after = gameRead.getGame(created.getId());
         assertThat(after.getStatus()).isEqualTo(GameStatus.FINISHED);
+        assertThat(after.getLastAction()).isEqualTo(new LastAction(8, 1, ActionType.CHECK, 0));
+        assertThat(gameRead.getActions(created.getId()).stream().map(ActionRecord::actionType))
+                .contains(ActionType.SHOWDOWN, ActionType.PAYOUT);
     }
 
     @Test
     void resolveShowdownReturnsNonNullResult() {
-        GameState created = gameLifecycle.createGame(TWO_PLAYERS, 0, 10, null, OddChipRule.LOW_INDEX);
+        GameState created = gameLifecycle.createGame(TWO_PLAYERS, 1, 10, null, OddChipRule.LOW_INDEX);
         gameLifecycle.startHand(created.getId(), 10);
         advanceToShowdown(created.getId());
 
@@ -306,7 +336,7 @@ class GameServiceTest {
 
     /**
      * 2人ゲームをショーダウンまで進める。
-     * startHand でボタンが0→1に移動。SB=P1, BB=P0。
+     * 初回は作成時に指定した席1がボタン。SB=P1, BB=P0。
      * preflop: P1(UTG)コール → P0(BB)チェック
      * flop/turn/river: firstToAct = nextActive(buttonIndex=1) = P0 → P1
      */

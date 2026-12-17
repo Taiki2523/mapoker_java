@@ -10,6 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.mapoker.application.game.GameActionService;
 import com.mapoker.application.game.GameLifecycleService;
 import com.mapoker.application.game.GameReadService;
 import com.mapoker.application.history.UserTableHistoryService;
@@ -39,6 +40,7 @@ class LeavePublishesGameStateTest {
     private TableMembershipService membership;
     private TableLifecycleService lifecycle;
     private GameReadService gameRead;
+    private InMemoryGameRepository gameRepo;
     private String tableId;
     private String gameId;
 
@@ -51,10 +53,10 @@ class LeavePublishesGameStateTest {
         ObjectProvider<WalletService> walletProvider = mock(ObjectProvider.class);
         when(walletProvider.getIfAvailable()).thenReturn(mock(WalletService.class));
 
-        var gameRepo = new InMemoryGameRepository();
+        gameRepo = new InMemoryGameRepository();
         gameRead = new GameReadService(gameRepo);
-        var gameLifecycle = new GameLifecycleService(gameRepo, gameRead, publisherProvider);
         store = new TableStore();
+        var gameLifecycle = new GameLifecycleService(gameRepo, gameRead, publisherProvider, mock(GameActionService.class), store);
         var events = new TableEventPublisher(publisherProvider, gameRead);
         var query = new TableQueryService(store, gameRead, () -> false);
         var props = new GameProperties(OddChipRule.LOW_INDEX, "Player");
@@ -114,7 +116,9 @@ class LeavePublishesGameStateTest {
         membership.join(tableId, "alice", 500);
         membership.join(tableId, "bob", 500);
         int seatIndex = membership.join(tableId, "carol", 500).assignedSeatIndex();
-        gameRead.getGame(gameId).getPlayers().get(seatIndex).setStack(0);
+        GameState busted = gameRead.getGame(gameId);
+        busted.getPlayers().get(seatIndex).setStack(0);
+        gameRepo.update(gameId, busted);
         lifecycle.startHand(tableId, 10);
         clearInvocations(publisher);
 
