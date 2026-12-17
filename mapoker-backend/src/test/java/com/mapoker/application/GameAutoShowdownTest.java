@@ -249,13 +249,17 @@ class GameAutoShowdownTest {
     void offlineShowdownIsFinishedByManualDeclarationsWithPayouts() {
         TableQueryService q = mock(TableQueryService.class);
         build(new InMemoryGameRepository(), q);
-        String id = newHand();
+        // 実際のオフライン卓と同じく、カードを配らずにハンドを開始する
+        String id = lifecycle.createGame(TWO_PLAYERS, 1, 10, null, OddChipRule.LOW_INDEX).getId();
         when(q.getTable(id)).thenReturn(table(id, "offline"));
+        lifecycle.startHand(id, 10, false, true);
         playUntilLastAction(id);
         action.applyAction(id, 1, ActionType.CHECK, 0);
 
         GameState stopped = read.getGame(id);
         assertThat(stopped.getStatus()).isEqualTo(GameStatus.SHOWDOWN);
+        assertThat(stopped.getCommunity()).isEmpty();
+        assertThat(stopped.getPlayers()).allSatisfy(player -> assertThat(player.getHole()).containsOnlyNulls());
         assertThat(stopped.getPot()).isEqualTo(20);
         assertThat(stopped.getPlayers()).extracting(p -> p.getStack()).containsExactly(990, 990);
 
